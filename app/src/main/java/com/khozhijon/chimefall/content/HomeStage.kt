@@ -1,0 +1,147 @@
+package com.khozhijon.chimefall.content
+
+import android.util.Log
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import com.khozhijon.chimefall.model.Composer
+import com.khozhijon.chimefall.model.MachineState
+import com.khozhijon.chimefall.model.Tunes
+import com.khozhijon.chimefall.scene.MachineScene
+import com.khozhijon.chimefall.scene.at
+import com.khozhijon.chimefall.scene.rotated
+import com.khozhijon.chimefall.sound.Chimes
+import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.event.CollisionEvents
+import com.pico.spatial.core.math.EulerAngles
+import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.foundation.gesture.TargetEntity
+import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
+import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
+import com.pico.spatial.ui.platform.LengthUnit
+import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val TAG = "Chimefall"
+private const val PANEL = "panel"
+
+/**
+ * Capture aid: `adb shell setprop debug.chime.timescale 0.25` slows the song marble and the physics
+ * world together, so a slow emulator can be recorded in slow motion. Defaults to 1.
+ */
+private fun captureTimeScale(): Float =
+    try {
+        val get = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java, String::class.java)
+        ((get.invoke(null, "debug.chime.timescale", "1") as String).toFloatOrNull() ?: 1f).coerceIn(0.1f, 1f)
+    } catch (e: Exception) {
+        1f
+    }
+
+@Composable
+fun HomeStage() {
+    val context = LocalContext.current
+    val timeScale = remember { captureTimeScale() }
+    val chimes = remember { Chimes(context.applicationContext) }
+    val scene = remember { MachineScene(chimes, timeScale) }
+    var state by remember { mutableStateOf<MachineState?>(null) }
+    var sceneReady by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            scene.destroy()
+            chimes.release()
+        }
+    }
+
+    // Composing the machines is a search; keep it off the main thread.
+    LaunchedEffect(Unit) {
+        val started = System.currentTimeMillis()
+        val machines =
+            withContext(Dispatchers.Default) {
+                Tunes.all.map { tune ->
+                    val t = System.currentTimeMillis()
+                    Composer.build(tune).also { Log.i(TAG, "composed ${tune.id} in ${System.currentTimeMillis() - t} ms") }
+                }
+            }
+        Log.i(TAG, "composed ${machines.size} machines in ${System.currentTimeMillis() - started} ms")
+        state = MachineState(machines)
+    }
+
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { Triple(s.index, s.layoutVersion, s.puzzle) }.collect { scene.apply(s) }
+    }
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { s.run }.collect { if (it > 0) scene.start(s) }
+    }
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { s.pours }.collect { if (it > 0) scene.pour() }
+    }
+
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
+                last = now
+                state?.let { scene.tick(dt * timeScale, it) }
+            }
+        }
+    }
+
+    val converter = LocalPhysicalLengthConverter.current
+    val density = LocalDensity.current
+
+    SpatialView(
+        modifier =
+            Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    detectSpatialTapGesture(context, targetedToEntity = TargetEntity.any()) { tap ->
+                        val s = state ?: return@detectSpatialTapGesture
+                        val i = scene.indexOf(tap.targetEntity)
+                        if (i >= 0) scene.tap(s, i)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectSpatialDragGesture(context, targetedToEntity = TargetEntity.any()) { drag ->
+                        val s = state ?: return@detectSpatialDragGesture
+                        val i = scene.indexOf(drag.targetEntity)
+                        if (i < 0) return@detectSpatialDragGesture
+                        val dx = with(density) { converter.dpToLength(drag.dragAmount.x.toDp(), LengthUnit.Meters) }
+                        val dy = with(density) { converter.dpToLength(drag.dragAmount.y.toDp(), LengthUnit.Meters) }
+                        s.drag(i, dx, -dy)
+                    }
+                },
+        attachments = { AttachmentPanel(PANEL) { ControlPanel(state) } },
+        initial = { content, attachments ->
+            scene.build()
+            content.addEntity(scene.root)
+            chimes.attach(scene.root)
+            content.subscribe(CollisionEvents.Enter::class.java) { event -> state?.let { scene.contact(it, event.entityA, event.entityB) } }
+            attachments.entity(PANEL)?.let { panel ->
+                panel.at(Vector3(0f, 0.97f, -1.15f)).rotated(EulerAngles(-24f, 0f, 0f))
+                panel.components[TransformComponent::class.java]?.scaleVector = Vector3(0.82f, 0.82f, 0.82f)
+                content.addEntity(panel)
+            }
+            sceneReady = true
+        },
+    )
+}
