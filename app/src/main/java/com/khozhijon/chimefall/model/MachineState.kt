@@ -1,33 +1,47 @@
 package com.khozhijon.chimefall.model
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlin.random.Random
 
-/** Single source of truth for the machine: which tune, where the bars are, what just happened. */
-class MachineState(private val machines: List<Machine>) {
+/** LISTEN: play a tune's machine. PUZZLE: repair one. COMPOSE: write a tune. BUILD: make your own contraption. */
+enum class Mode { LISTEN, PUZZLE, COMPOSE, BUILD }
+
+/** Single source of truth for the machine on the board: panels and the 3D scene both read it. */
+class MachineState(context: Context, machines: List<Machine>) {
+    private val prefs = context.getSharedPreferences("chimefall", Context.MODE_PRIVATE)
+    private val library = mutableStateListOf<Machine>().apply { addAll(machines) }
+
+    var mode by mutableStateOf(Mode.LISTEN)
+        private set
+
     var index by mutableIntStateOf(0)
         private set
 
-    val machine: Machine
-        get() = machines[index]
+    var level by mutableIntStateOf(0)
+        private set
 
-    val tunes: List<Tune>
-        get() = machines.map { it.tune }
+    /** The bars as they are now. */
+    val bars = mutableStateListOf<Bar>()
 
-    /** Where each bar is now. The composer's positions are the "tuned" ones. */
-    val bars = mutableStateListOf<P>()
+    /** Where the bars belong, when the board holds a composed machine; empty in free build. */
+    val tuned = mutableStateListOf<Bar>()
 
+    /** Bumped when bars are added, removed or replaced; the scene rebuilds them. */
+    var structureVersion by mutableIntStateOf(0)
+        private set
+
+    /** Bumped when bars only move or turn. */
     var layoutVersion by mutableIntStateOf(0)
         private set
 
     var playing by mutableStateOf(false)
         private set
 
-    /** Bumped for every new run, so the scene restarts the marble. */
+    /** Bumped for every drop of the song marble, so the scene restarts it. */
     var run by mutableIntStateOf(0)
         private set
 
@@ -37,40 +51,133 @@ class MachineState(private val machines: List<Machine>) {
     var notesPlayed by mutableIntStateOf(0)
         private set
 
-    var message by mutableStateOf("The machine was built for this tune. Drop the marble.")
+    var message by mutableStateOf("")
         private set
 
-    var puzzle by mutableStateOf(false)
+    /** LISTEN: some bars were knocked loose with the Scramble button. */
+    var scrambled by mutableStateOf(false)
         private set
+
+    /** PUZZLE: test drops used on this level, and whether it has been solved just now. */
+    var drops by mutableIntStateOf(0)
+        private set
+
+    var solved by mutableStateOf(false)
+        private set
+
+    var progressVersion by mutableIntStateOf(0)
+        private set
+
+    /** COMPOSE: the notes typed so far. */
+    val draft = mutableStateListOf<Note>()
+
+    var building by mutableStateOf(false)
+        private set
+
+    /** Bumped when a note should simply be sounded (a key press), with which one. */
+    var previews by mutableIntStateOf(0)
+        private set
+
+    var previewDegree = 0
+        private set
+
+    /** BUILD: the selected bar and the note the next added bar will have. */
+    var selected by mutableIntStateOf(-1)
+        private set
+
+    var nextDegree by mutableIntStateOf(0)
+        private set
+
+    val machine: Machine
+        get() = if (mode == Mode.PUZZLE) byId(Levels.all[level].tuneId) else library[index.coerceIn(0, library.lastIndex)]
+
+    val tunes: List<Tune>
+        get() = library.map { it.tune }
+
+    private fun byId(id: String) = library.first { it.tune.id == id }
 
     init {
-        reset()
+        draft.addAll(Codec.notes(prefs.getString("draft", null)) ?: emptyList())
+        showTune()
+        message = "Pick a tune and drop the marble."
     }
 
-    fun choose(i: Int) {
-        if (i !in machines.indices || i == index) return
-        index = i
-        puzzle = false
-        reset()
-        message = "Built a new machine for ${machine.tune.title}."
-    }
+    /** True when the marble can be dropped: the board holds a composed machine. */
+    val hasSong: Boolean
+        get() = mode == Mode.LISTEN || mode == Mode.PUZZLE
 
-    private fun reset() {
+    fun inPlace(i: Int): Boolean = i in tuned.indices && (bars[i].center - tuned[i].center).length < SNAP
+
+    /** The bar as drawn: close enough to its tuned spot, it is shown exactly home. */
+    fun shown(i: Int): Bar = if (inPlace(i)) tuned[i] else bars[i]
+
+    val misplaced: Int
+        get() = tuned.indices.count { !inPlace(it) }
+
+    private fun board(current: List<Bar>, home: List<Bar>) {
         playing = false
         notesPlayed = 0
         bars.clear()
-        bars.addAll(machine.bars.map { it.center })
+        bars.addAll(current)
+        tuned.clear()
+        tuned.addAll(home)
+        structureVersion++
         layoutVersion++
     }
 
-    fun inPlace(i: Int): Boolean = (bars[i] - machine.bars[i].center).length < SNAP
+    private fun showTune() {
+        scrambled = false
+        board(machine.bars, machine.bars)
+    }
 
-    val misplaced: Int
-        get() = bars.indices.count { !inPlace(it) }
+    fun switchTo(next: Mode) {
+        if (next == mode) return
+        mode = next
+        selected = -1
+        when (next) {
+            Mode.LISTEN -> {
+                showTune()
+                message = "Pick a tune and drop the marble."
+            }
+            Mode.PUZZLE -> startLevel(firstUnsolved())
+            Mode.COMPOSE -> {
+                showDraft()
+                message = "Tap the keys to write a tune, then build its machine."
+            }
+            Mode.BUILD -> {
+                board(Codec.bars(prefs.getString("build", null)), emptyList())
+                message = "Add bars, drag them anywhere, then pour marbles on your own machine."
+            }
+        }
+    }
+
+    // ---- listen ----
+
+    fun choose(i: Int) {
+        if (mode != Mode.LISTEN || i !in library.indices) return
+        index = i
+        showTune()
+        message = "Built the machine for ${machine.tune.title}."
+    }
+
+    fun scramble() {
+        if (mode != Mode.LISTEN) return
+        val moved = Levels.scramble(machine.bars, 3, run + structureVersion)
+        board(machine.bars.mapIndexed { i, b -> b.copy(center = moved[i]) }, machine.bars)
+        scrambled = true
+        message = "Three bars slipped. Drag each back to its golden outline."
+    }
+
+    fun repair() {
+        showTune()
+        message = "Machine repaired."
+    }
 
     fun play() {
+        if (!hasSong || playing) return
         notesPlayed = 0
         playing = true
+        if (mode == Mode.PUZZLE) drops++
         run++
         message = "Listen: every bounce is a note."
     }
@@ -80,49 +187,228 @@ class MachineState(private val machines: List<Machine>) {
         message = "Loose marbles: real physics, your own accidental music."
     }
 
-    /** Knock a few bars out of place; the tune breaks there until they are dragged back. */
-    fun scramble(random: Random = Random.Default) {
-        reset()
-        puzzle = true
-        bars.indices.shuffled(random).take(3).forEach { i ->
-            val c = machine.bars[i].center
-            val dx = (0.13f + random.nextFloat() * 0.07f) * (if (c.x < 0f) 1f else -1f)
-            bars[i] = P(c.x + dx, c.y + (random.nextFloat() - 0.5f) * 0.08f)
-        }
-        layoutVersion++
-        message = "Three bars slipped. Drag each back to its glowing outline."
-    }
-
-    fun repair() {
-        reset()
-        puzzle = false
-        message = "Machine repaired."
-    }
-
-    /** Drag bar [i] by metres in the machine plane. Within [SNAP] of its tuned spot it is shown home. */
-    fun drag(i: Int, dx: Float, dy: Float) {
-        if (i !in bars.indices) return
-        val moved = P((bars[i].x + dx).coerceIn(-0.9f, 0.9f), (bars[i].y + dy).coerceIn(0.6f, 2.2f))
-        val wasHome = inPlace(i)
-        bars[i] = moved
-        layoutVersion++
-        if (puzzle && !wasHome && inPlace(i)) {
-            message = if (misplaced == 0) "All bars home. Drop the marble to hear it whole." else "Click! $misplaced to go."
-        }
-    }
-
     fun noteHit() {
         notesPlayed++
     }
 
     fun finished(missedAt: Int) {
+        if (!playing) return
         playing = false
-        message =
-            if (missedAt < 0) "That was ${machine.tune.title}, played by one falling marble."
-            else "The tune broke at bar ${missedAt + 1}. Put it back and drop again."
+        if (missedAt >= 0) {
+            message = "The tune broke at bar ${missedAt + 1}. Put it back and drop again."
+            return
+        }
+        if (mode == Mode.PUZZLE) {
+            solved = true
+            val stars = Levels.stars(drops)
+            if (stars > stars(level)) prefs.edit().putInt("stars_$level", stars).apply()
+            progressVersion++
+            message = "Solved! " + "★".repeat(stars) + "☆".repeat(3 - stars)
+        } else {
+            message = "That was ${machine.tune.title}, played by one falling marble."
+        }
     }
+
+    // ---- puzzle ----
+
+    fun stars(i: Int): Int = prefs.getInt("stars_$i", 0)
+
+    val totalStars: Int
+        get() = Levels.all.indices.sumOf { stars(it) }
+
+    private fun firstUnsolved(): Int = Levels.all.indices.firstOrNull { stars(it) == 0 } ?: 0
+
+    fun startLevel(i: Int) {
+        if (mode != Mode.PUZZLE || i !in Levels.all.indices) return
+        level = i
+        drops = 0
+        solved = false
+        val l = Levels.all[i]
+        val home = byId(l.tuneId).bars
+        val moved = Levels.scramble(home, l.slipped, l.seed)
+        board(home.mapIndexed { k, b -> b.copy(center = moved[k]) }, home)
+        message = "${l.slipped} bars slipped. Drag them back to the golden outlines, then drop."
+    }
+
+    /** PUZZLE: put one slipped bar back. It costs like a test drop. */
+    fun hint() {
+        if (mode != Mode.PUZZLE || playing) return
+        val i = tuned.indices.firstOrNull { !inPlace(it) } ?: return
+        bars[i] = tuned[i]
+        drops++
+        layoutVersion++
+        message = if (misplaced == 0) "All bars home. Drop the marble to hear it whole." else "One bar returned. $misplaced to go."
+    }
+
+    // ---- moving bars (all modes with bars) ----
+
+    /** Drag bar [i] by metres in the machine plane. */
+    fun drag(i: Int, dx: Float, dy: Float) {
+        if (i !in bars.indices) return
+        val wasHome = inPlace(i)
+        val b = bars[i]
+        bars[i] = b.copy(center = Workshop.clampCenter(P(b.center.x + dx, b.center.y + dy)))
+        if (mode == Mode.BUILD) {
+            selected = i
+            saveBuild()
+        }
+        layoutVersion++
+        if (tuned.isNotEmpty() && !wasHome && inPlace(i)) {
+            message = if (misplaced == 0) "All bars home. Drop the marble to hear it whole." else "Click! $misplaced to go."
+        }
+    }
+
+    /** The drag ended: a bar let go close to its tuned spot clicks fully home. */
+    fun release(i: Int) {
+        if (i !in tuned.indices || (bars[i].center - tuned[i].center).length >= SNAP * 1.7f) return
+        val wasLoose = bars[i].center != tuned[i].center
+        bars[i] = tuned[i]
+        layoutVersion++
+        if (wasLoose) message = if (misplaced == 0) "All bars home. Drop the marble to hear it whole." else "Click! $misplaced to go."
+    }
+
+    // ---- compose ----
+
+    fun key(degree: Int) {
+        if (mode != Mode.COMPOSE || building || draft.size >= Composer.MAX_NOTES) return
+        draft.add(Note(degree))
+        saveDraft()
+        preview(degree)
+    }
+
+    /** Make the last note long or short again. */
+    fun hold() {
+        val last = draft.lastOrNull() ?: return
+        draft[draft.lastIndex] = last.copy(beats = if (last.beats > 1f) 1f else 1.8f)
+        saveDraft()
+    }
+
+    fun undo() {
+        if (draft.isNotEmpty()) draft.removeAt(draft.lastIndex)
+        saveDraft()
+    }
+
+    fun clearDraft() {
+        draft.clear()
+        saveDraft()
+    }
+
+    private fun preview(degree: Int) {
+        previewDegree = degree
+        previews++
+    }
+
+    private fun saveDraft() {
+        prefs.edit().putString("draft", Codec.notes(draft)).apply()
+        if (mode == Mode.COMPOSE) showDraft()
+    }
+
+    /** While composing, the board shows the tune as a score: left to right, higher notes higher. */
+    private fun showDraft() {
+        val score =
+            draft.mapIndexed { i, note ->
+                val x = -0.7f + (i % 8) * 0.2f
+                val y = (if (i < 8) 1.62f else 1.0f) + note.degree * 0.028f
+                Bar(P(x, y), if (note.beats > 1f) 0f else 20f, Composer.barLength(note.degree), note.degree)
+            }
+        board(score, emptyList())
+    }
+
+    val canBuild: Boolean
+        get() = draft.size >= MIN_NOTES && !building
+
+    fun startBuilding(): Tune? {
+        if (!canBuild) return null
+        building = true
+        message = "Working out where every bar must go…"
+        return Tune(MY_ID, "My tune", "Written by you", MY_TEMPO, draft.toList())
+    }
+
+    /** The composer's answer, delivered on the main thread. */
+    fun built(result: Machine?) {
+        building = false
+        if (result == null) {
+            message = "That tune will not fit on the board. Try a shorter one or move some notes."
+            return
+        }
+        val at = library.indexOfFirst { it.tune.id == MY_ID }
+        if (at >= 0) library[at] = result else library.add(result)
+        prefs.edit().putString("mine", Codec.notes(result.tune.notes)).apply()
+        mode = Mode.LISTEN
+        index = library.indexOfFirst { it.tune.id == MY_ID }
+        showTune()
+        message = "Your machine is built. Drop the marble to hear your tune."
+    }
+
+    // ---- free build ----
+
+    fun pickNote(degree: Int) {
+        nextDegree = degree.coerceIn(0, 14)
+        preview(nextDegree)
+    }
+
+    fun addBar() {
+        if (mode != Mode.BUILD || bars.size >= Workshop.MAX_BARS) return
+        val tilt = if (bars.size % 2 == 0) -28f else 28f
+        bars.add(Bar(Workshop.freeSpot(bars), tilt, Composer.barLength(nextDegree), nextDegree))
+        selected = bars.lastIndex
+        preview(nextDegree)
+        nextDegree = (nextDegree + 2) % 15
+        changedStructure()
+    }
+
+    fun select(i: Int) {
+        if (mode == Mode.BUILD && i in bars.indices) {
+            selected = i
+            layoutVersion++
+        }
+    }
+
+    fun turn(degrees: Float) {
+        val i = selected
+        if (mode != Mode.BUILD || i !in bars.indices) return
+        bars[i] = bars[i].copy(angle = Workshop.clampAngle(bars[i].angle + degrees))
+        saveBuild()
+        layoutVersion++
+    }
+
+    fun nudge(dx: Float, dy: Float) {
+        if (selected in bars.indices) drag(selected, dx, dy)
+    }
+
+    fun removeSelected() {
+        val i = selected
+        if (mode != Mode.BUILD || i !in bars.indices) return
+        bars.removeAt(i)
+        selected = bars.lastIndex
+        changedStructure()
+    }
+
+    fun clearBuild() {
+        if (mode != Mode.BUILD) return
+        bars.clear()
+        selected = -1
+        changedStructure()
+    }
+
+    private fun changedStructure() {
+        saveBuild()
+        structureVersion++
+        layoutVersion++
+    }
+
+    private fun saveBuild() = prefs.edit().putString("build", Codec.bars(bars)).apply()
 
     companion object {
         const val SNAP = 0.06f
+        const val MIN_NOTES = 4
+        const val MY_ID = "mine"
+        const val MY_TEMPO = 0.45f
+
+        /** The user's saved tune, if any, for composing at start-up. */
+        fun savedTune(context: Context): Tune? =
+            Codec.notes(context.getSharedPreferences("chimefall", Context.MODE_PRIVATE).getString("mine", null))
+                ?.takeIf { it.size >= MIN_NOTES }
+                ?.let { Tune(MY_ID, "My tune", "Written by you", MY_TEMPO, it) }
     }
 }

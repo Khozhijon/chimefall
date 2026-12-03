@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -16,12 +17,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.khozhijon.chimefall.model.Composer
+import com.khozhijon.chimefall.model.MachineFile
 import com.khozhijon.chimefall.model.MachineState
 import com.khozhijon.chimefall.model.Tunes
 import com.khozhijon.chimefall.scene.MachineScene
+import com.khozhijon.chimefall.scene.Parts
 import com.khozhijon.chimefall.scene.at
 import com.khozhijon.chimefall.scene.rotated
 import com.khozhijon.chimefall.sound.Chimes
+import com.khozhijon.chimefall.model.Mode
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.event.CollisionEvents
 import com.pico.spatial.core.math.EulerAngles
@@ -33,6 +37,7 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "Chimefall"
@@ -69,21 +74,24 @@ fun HomeStage() {
     // Composing the machines is a search; keep it off the main thread.
     LaunchedEffect(Unit) {
         val started = System.currentTimeMillis()
+        val mine = MachineState.savedTune(context.applicationContext)
         val machines =
             withContext(Dispatchers.Default) {
-                Tunes.all.map { tune ->
-                    val t = System.currentTimeMillis()
-                    Composer.build(tune).also { Log.i(TAG, "composed ${tune.id} in ${System.currentTimeMillis() - t} ms") }
-                }
+                val bundled =
+                    runCatching { context.assets.open(MachineFile.NAME).bufferedReader().use { it.readText() } }
+                        .getOrNull()
+                        ?.let { MachineFile.decode(it, Tunes.all) }
+                        ?: Tunes.all.map { Composer.build(it) }
+                bundled + listOfNotNull(mine?.let { Composer.tryBuild(it) })
             }
         Log.i(TAG, "composed ${machines.size} machines in ${System.currentTimeMillis() - started} ms")
-        state = MachineState(machines)
+        state = MachineState(context.applicationContext, machines)
     }
 
     LaunchedEffect(state, sceneReady) {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
-        snapshotFlow { Triple(s.index, s.layoutVersion, s.puzzle) }.collect { scene.apply(s) }
+        snapshotFlow { s.structureVersion to s.layoutVersion }.collect { scene.apply(s) }
     }
     LaunchedEffect(state, sceneReady) {
         val s = state ?: return@LaunchedEffect
@@ -94,6 +102,26 @@ fun HomeStage() {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
         snapshotFlow { s.pours }.collect { if (it > 0) scene.pour() }
+    }
+
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { s.previews }.collect { if (it > 0) scene.preview(s.previewDegree) }
+    }
+
+    val scope = rememberCoroutineScope()
+    val build: () -> Unit = {
+        state?.let { s ->
+            s.startBuilding()?.let { tune ->
+                scope.launch {
+                    val t = System.currentTimeMillis()
+                    val machine = withContext(Dispatchers.Default) { Composer.tryBuild(tune) }
+                    Log.i(TAG, "built user tune, ${tune.notes.size} notes: ${machine != null} in ${System.currentTimeMillis() - t} ms")
+                    s.built(machine)
+                }
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -121,8 +149,13 @@ fun HomeStage() {
                     }
                 }
                 .pointerInput(Unit) {
-                    detectSpatialDragGesture(context, targetedToEntity = TargetEntity.any()) { drag ->
+                    detectSpatialDragGesture(
+                        context,
+                        targetedToEntity = TargetEntity.any(),
+                        onDragEnd = { end -> state?.release(scene.indexOf(end.targetEntity)) },
+                    ) { drag ->
                         val s = state ?: return@detectSpatialDragGesture
+                        if (s.mode == Mode.COMPOSE) return@detectSpatialDragGesture
                         val i = scene.indexOf(drag.targetEntity)
                         if (i < 0) return@detectSpatialDragGesture
                         val dx = with(density) { converter.dpToLength(drag.dragAmount.x.toDp(), LengthUnit.Meters) }
@@ -130,15 +163,15 @@ fun HomeStage() {
                         s.drag(i, dx, -dy)
                     }
                 },
-        attachments = { AttachmentPanel(PANEL) { ControlPanel(state) } },
+        attachments = { AttachmentPanel(PANEL) { ControlPanel(state, build) } },
         initial = { content, attachments ->
-            scene.build()
+            scene.build(Parts.load())
             content.addEntity(scene.root)
             chimes.attach(scene.root)
             content.subscribe(CollisionEvents.Enter::class.java) { event -> state?.let { scene.contact(it, event.entityA, event.entityB) } }
             attachments.entity(PANEL)?.let { panel ->
                 panel.at(Vector3(0f, 0.97f, -1.15f)).rotated(EulerAngles(-24f, 0f, 0f))
-                panel.components[TransformComponent::class.java]?.scaleVector = Vector3(0.82f, 0.82f, 0.82f)
+                panel.components[TransformComponent::class.java]?.scaleVector = Vector3(0.74f, 0.74f, 0.74f)
                 content.addEntity(panel)
             }
             sceneReady = true

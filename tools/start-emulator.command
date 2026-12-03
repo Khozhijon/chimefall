@@ -8,5 +8,5 @@ ROOT="${0:A:h:h}"
 [[ -f "$PICO_ENV" ]] && source "$PICO_ENV"
 pico-cli emulator stop >/dev/null 2>&1
 sleep 3
-pico-cli emulator start --avd ${AVD:-SpaceProgram_Loci} --yes 2>&1 | tail -5
+pico-cli emulator start ${AVD:+--avd} ${AVD} --yes 2>&1 | tail -5
 echo "Emulator started from Terminal.app. You can close this window."

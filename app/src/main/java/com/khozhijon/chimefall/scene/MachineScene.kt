@@ -1,7 +1,9 @@
 package com.khozhijon.chimefall.scene
 
 import android.util.Log
+import com.khozhijon.chimefall.model.Bar
 import com.khozhijon.chimefall.model.Composer
+import com.khozhijon.chimefall.model.Mode
 import com.khozhijon.chimefall.model.MachineState
 import com.khozhijon.chimefall.model.P
 import com.khozhijon.chimefall.sound.Chimes
@@ -62,7 +64,8 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
 
     private lateinit var glowTex: TextureResource
     private lateinit var flareTex: TextureResource
-    private var machineShown = -1
+    private var structureShown = -1
+    private val selection = Entity()
     private var time = 0f
     private var runTime = 0f
     private var running = false
@@ -73,7 +76,7 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
     var built = false
         private set
 
-    fun build() {
+    fun build(parts: Parts = Parts.NONE) {
         if (built) return
         glowTex = Art.texture(Art.glow(), "glow")
         flareTex = Art.texture(Art.flare(), "flare")
@@ -81,41 +84,41 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
         root.at(Vector3(0f, LIFT, 0f))
         root.components.set(PhysicsWorldComponent(gravity = Vector3(0f, -Composer.GRAVITY, 0f), simulationClock = SimulationClock(timeSpeed = timeScale)))
 
-        // Cut out, not blended: a blended board would be sorted against the lights and hide them.
-        val boardMat =
-            UnlitMaterial.create(BlendingMode.MASKED).apply {
-                setBaseColorTextureParameter(MaterialTextureParameter(Art.texture(Art.board(), "board")))
-                setBaseColor(Color4(1f, 1f, 1f, 1f))
-                setOpacityThreshold(0.5f)
-            }
-        root.addChild(model(MeshResource.createPlane(BOARD_W, BOARD_H), boardMat).at(Vector3(0f, BOARD_Y, Z - 0.1f)))
-
-        // Brass posts and a plinth, so the board stands in the room.
-        for (x in listOf(-BOARD_W / 2 - 0.03f, BOARD_W / 2 + 0.03f)) {
-            root.addChild(model(MeshResource.createCylinder(BOARD_Y + BOARD_H / 2 + LIFT, 0.022f), brass()).at(Vector3(x, (BOARD_Y + BOARD_H / 2 - LIFT) / 2, Z - 0.1f)))
-            root.addChild(model(MeshResource.createSphere(0.04f), brass()).at(Vector3(x, BOARD_Y + BOARD_H / 2 + 0.02f, Z - 0.1f)))
-            root.addChild(model(MeshResource.createCylinder(0.04f, 0.13f), brass()).at(Vector3(x, 0.02f - LIFT, Z - 0.1f)))
-        }
+        val cabinet = parts.cabinet
+        if (cabinet != null) root.addChild(cabinet.at(Vector3(0f, BOARD_Y, Z - 0.1f))) else plainCabinet()
 
         // Invisible panes keep loose marbles in the plane of the machine.
         for (dz in listOf(-0.085f, 0.085f)) root.addChild(wall(Vector3(0f, 1.5f, Z + dz), Vector3(2.4f, 2.4f, 0.05f)))
         for (x in listOf(-0.9f, 0.9f)) root.addChild(wall(Vector3(x, 1.5f, Z), Vector3(0.05f, 2.4f, 0.2f)))
         root.addChild(wall(Vector3(0f, 0.53f, Z), Vector3(1.85f, 0.04f, 0.2f)))
-        // The ledge the loose marbles come to rest on.
-        root.addChild(model(MeshResource.createBox(Vector3(1.8f, 0.016f, 0.14f), 0.006f), brass()).at(Vector3(0f, 0.542f, Z - 0.03f)))
+
 
         // Funnel above the first bar.
-        funnel.addChild(model(MeshResource.createTorus(0.085f, 0.062f), brass()))
-        funnel.addChild(model(MeshResource.createTorus(0.055f, 0.036f), brass()).at(Vector3(0f, -0.045f, 0f)))
+        val horn = parts.funnel
+        if (horn != null) {
+            funnel.addChild(horn)
+        } else {
+            funnel.addChild(model(MeshResource.createTorus(0.085f, 0.062f), brass()).at(Vector3(0f, 0.07f, 0f)))
+            funnel.addChild(model(MeshResource.createTorus(0.055f, 0.036f), brass()).at(Vector3(0f, 0.025f, 0f)))
+        }
         root.addChild(funnel)
 
         // Bowl that catches the marble at the end.
         val bowl = Entity().at(Vector3(0f, Composer.BOTTOM - 0.27f, Z))
-        bowl.addChild(model(MeshResource.createTorus(0.13f, 0.1f), brass()))
-        bowl.addChild(model(MeshResource.createCylinder(0.025f, 0.1f), pbr(0xFF2A1A12, 0.5f, 0.2f)).at(Vector3(0f, -0.025f, 0f)))
+        val cup = parts.bowl
+        if (cup != null) {
+            bowl.addChild(cup)
+        } else {
+            bowl.addChild(model(MeshResource.createTorus(0.13f, 0.1f), brass()))
+            bowl.addChild(model(MeshResource.createCylinder(0.025f, 0.1f), pbr(0xFF2A1A12, 0.5f, 0.2f)).at(Vector3(0f, -0.025f, 0f)))
+        }
         bowl.addChild(sprite(0.42f, 0.2f, 0xFFFFB347, 0.35f).first.at(Vector3(0f, 0.02f, -0.02f)))
         root.addChild(bowl)
 
+        // The golden light behind the selected bar in free build.
+        selection.addChild(sprite(0.34f, 0.17f, 0xFFFFD166, 0.9f, flareTex).first)
+        selection.at(HIDDEN)
+        root.addChild(selection)
         root.addChild(ghostRoot)
         root.addChild(barRoot)
 
@@ -133,83 +136,127 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
         Log.i("Chimefall", "scene built")
     }
 
-    /** (Re)build the bars when another tune is chosen. */
-    private fun showMachine(state: MachineState) {
+    /** The board and posts from primitives, if the Blender cabinet cannot be loaded. */
+    private fun plainCabinet() {
+        // Cut out, not blended: a blended board would be sorted against the lights and hide them.
+        val boardMat =
+            UnlitMaterial.create(BlendingMode.MASKED).apply {
+                setBaseColorTextureParameter(MaterialTextureParameter(Art.texture(Art.board(), "board")))
+                setBaseColor(Color4(1f, 1f, 1f, 1f))
+                setOpacityThreshold(0.5f)
+            }
+        root.addChild(model(MeshResource.createPlane(BOARD_W, BOARD_H), boardMat).at(Vector3(0f, BOARD_Y, Z - 0.1f)))
+
+        // Brass posts and a plinth, so the board stands in the room.
+        for (x in listOf(-BOARD_W / 2 - 0.03f, BOARD_W / 2 + 0.03f)) {
+            root.addChild(model(MeshResource.createCylinder(BOARD_Y + BOARD_H / 2 + LIFT, 0.022f), brass()).at(Vector3(x, (BOARD_Y + BOARD_H / 2 - LIFT) / 2, Z - 0.1f)))
+            root.addChild(model(MeshResource.createSphere(0.04f), brass()).at(Vector3(x, BOARD_Y + BOARD_H / 2 + 0.02f, Z - 0.1f)))
+            root.addChild(model(MeshResource.createCylinder(0.04f, 0.13f), brass()).at(Vector3(x, 0.02f - LIFT, Z - 0.1f)))
+        }
+
+        root.addChild(model(MeshResource.createBox(Vector3(1.8f, 0.016f, 0.14f), 0.006f), brass()).at(Vector3(0f, 0.542f, Z - 0.03f)))
+    }
+
+    /** (Re)create the bar entities when bars are added, removed or replaced. */
+    private fun rebuild(state: MachineState) {
         bars.forEach { it.destroy() }
         bars.clear()
         glows.clear()
         ghosts.clear()
-        ghostEntities.clear()
         kick.clear()
+        ghostEntities.clear()
         ghostRoot.getChildren().toList().forEach { it.destroy() }
-        state.machine.bars.forEachIndexed { i, bar ->
-            val color = NOTE_COLORS[bar.degree % NOTE_COLORS.size]
-            val e = Entity().rotated(EulerAngles(0f, 0f, bar.angle))
-            e.setName("bar_$i")
-            e.addChild(model(MeshResource.createBox(Vector3(bar.length, Composer.THICK, 0.09f), 0.011f), pbr(color, 0.18f, 0.85f)))
-            e.addChild(model(MeshResource.createBox(Vector3(bar.length * 0.86f, 0.004f, 0.062f), 0.002f), unlit(lighten(color))).at(Vector3(0f, Composer.THICK / 2f, 0f)))
-            for (side in listOf(-1f, 1f)) {
-                e.addChild(model(MeshResource.createSphere(0.017f), brass()).at(Vector3(side * (bar.length / 2f + 0.006f), 0f, 0f)))
-                e.addChild(model(MeshResource.createSphere(0.007f), brass()).at(Vector3(side * bar.length * 0.3f, 0f, 0.047f)))
-            }
-            // Peg into the board.
-            e.addChild(model(MeshResource.createCylinder(0.1f, 0.009f), brass()).at(Vector3(0f, 0f, -0.075f)).rotated(EulerAngles(90f, 0f, 0f)))
-            // The flash when struck: it is parked out of sight and brought in at full strength.
-            val (halo, _) = sprite(bar.length * 2.2f, 0.24f, color, 1f, flareTex)
-            halo.at(HIDDEN)
-            e.addChild(halo)
-            glows += halo
-            e.components.set(
-                CollisionComponent(
-                    collisionShape = listOf(ShapeResource.createBox(Vector3(bar.length + 0.02f, Composer.THICK, 0.1f))),
-                    physicsMaterial = PhysicsMaterialResource(0.05f, 0.05f, 0.72f),
-                    collisionResponseMode = CollisionResponseMode.COLLIDER_FULL,
-                    collisionFilter = CollisionFilter.COLLISION_FILTER_DEFAULT,
-                    collisionInfoDetailLevel = CollisionInfoDetailLevel.BRIEF,
-                )
-            )
-            e.components.set(InteractableComponent())
-            e.components.set(HoverEffectComponent())
-            e.at(place(shown(state, i)))
+        running = false
+        trail.forEach { it.at(HIDDEN) }
+        state.bars.forEachIndexed { i, bar ->
+            val e = barEntity(bar, "bar_$i")
             bars += e
             kick += 0f
             barRoot.addChild(e)
-
-            // Where a slipped bar belongs: a translucent golden copy with a halo.
+        }
+        state.tuned.forEach { home ->
+            // Where a slipped bar belongs: a translucent golden copy.
             val ghostMat =
                 UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
                     setBaseColor(color(0xFFFFE08A))
                     setOpacity(0f)
                 }
-            val ghost = Entity().at(place(bar.center) + Vector3(0f, 0f, -0.03f)).rotated(EulerAngles(0f, 0f, bar.angle))
-            ghost.addChild(model(MeshResource.createBox(Vector3(bar.length + 0.012f, Composer.THICK + 0.012f, 0.03f), 0.012f), ghostMat))
-            ghost.at(HIDDEN)
+            val ghost = Entity().at(HIDDEN).rotated(EulerAngles(0f, 0f, home.angle))
+            ghost.addChild(model(MeshResource.createBox(Vector3(home.length + 0.012f, Composer.THICK + 0.012f, 0.03f), 0.012f), ghostMat))
             ghosts += ghostMat
             ghostEntities += ghost
             ghostRoot.addChild(ghost)
         }
-        val release = state.machine.release
-        funnel.at(place(release) + Vector3(0f, 0.07f, 0f))
-        marble.at(place(release))
-        machineShown = state.index
+        if (state.hasSong) {
+            funnel.at(place(state.machine.release))
+            marble.at(place(state.machine.release))
+        } else {
+            funnel.at(HIDDEN)
+            marble.at(HIDDEN)
+        }
+        structureShown = state.structureVersion
     }
 
-    /** Move bars to where the state says, and light the outlines of misplaced ones. */
+    private fun barEntity(bar: Bar, name: String): Entity {
+        val color = NOTE_COLORS[bar.degree % NOTE_COLORS.size]
+        val e = Entity()
+        e.setName(name)
+        e.addChild(model(MeshResource.createBox(Vector3(bar.length, Composer.THICK, 0.09f), 0.011f), pbr(color, 0.18f, 0.85f)))
+        e.addChild(model(MeshResource.createBox(Vector3(bar.length * 0.86f, 0.004f, 0.062f), 0.002f), unlit(lighten(color))).at(Vector3(0f, Composer.THICK / 2f, 0f)))
+        for (side in listOf(-1f, 1f)) {
+            e.addChild(model(MeshResource.createSphere(0.017f), brass()).at(Vector3(side * (bar.length / 2f + 0.006f), 0f, 0f)))
+            e.addChild(model(MeshResource.createSphere(0.007f), brass()).at(Vector3(side * bar.length * 0.3f, 0f, 0.047f)))
+        }
+        // Peg into the board.
+        e.addChild(model(MeshResource.createCylinder(0.1f, 0.009f), brass()).at(Vector3(0f, 0f, -0.075f)).rotated(EulerAngles(90f, 0f, 0f)))
+        // The flash when struck: parked out of sight and brought in at full strength. Child 0 of the
+        // holder so [tick] can find it without another list.
+        val (halo, _) = sprite(bar.length * 2.2f, 0.24f, color, 1f, flareTex)
+        halo.at(HIDDEN)
+        e.addChild(halo)
+        glows += halo
+        e.components.set(
+            CollisionComponent(
+                collisionShape = listOf(ShapeResource.createBox(Vector3(bar.length + 0.02f, Composer.THICK, 0.1f))),
+                physicsMaterial = PhysicsMaterialResource(0.05f, 0.05f, 0.72f),
+                collisionResponseMode = CollisionResponseMode.COLLIDER_FULL,
+                collisionFilter = CollisionFilter.COLLISION_FILTER_DEFAULT,
+                collisionInfoDetailLevel = CollisionInfoDetailLevel.BRIEF,
+            )
+        )
+        e.components.set(InteractableComponent())
+        e.components.set(HoverEffectComponent())
+        return e
+    }
+
+    /** Bring the board in line with the state: rebuild if needed, then move and turn the bars. */
     fun apply(state: MachineState) {
         if (!built) return
-        if (machineShown != state.index) showMachine(state)
-        state.bars.indices.forEach { i -> bars.getOrNull(i)?.at(place(shown(state, i))) }
-        ghosts.forEachIndexed { i, mat ->
-            val lost = state.puzzle && !state.inPlace(i)
-            mat.setOpacity(if (lost) 0.55f else 0f)
-            ghostEntities[i].at(if (lost) place(state.machine.bars[i].center) + Vector3(0f, 0f, -0.03f) else HIDDEN)
+        if (structureShown != state.structureVersion) rebuild(state)
+        for (i in bars.indices) {
+            if (i >= state.bars.size) break
+            val bar = state.shown(i)
+            bars[i].at(place(bar.center)).rotated(EulerAngles(0f, 0f, bar.angle))
         }
+        ghosts.forEachIndexed { i, mat ->
+            val home = state.tuned.getOrNull(i) ?: return@forEachIndexed
+            val lost = !state.inPlace(i)
+            mat.setOpacity(if (lost) 0.55f else 0f)
+            ghostEntities[i].at(if (lost) place(home.center) + Vector3(0f, 0f, -0.03f) else HIDDEN)
+        }
+        val chosen = if (state.mode == Mode.BUILD) state.selected else -1
+        val bar = state.bars.getOrNull(chosen)
+        if (bar == null) selection.at(HIDDEN)
+        else selection.at(place(bar.center) + Vector3(0f, 0f, -0.05f)).rotated(EulerAngles(0f, 0f, bar.angle))
     }
 
-    /** A bar close enough to its tuned spot is drawn exactly there: it "clicks" home. */
-    private fun shown(state: MachineState, i: Int): P = if (state.inPlace(i)) state.machine.bars[i].center else state.bars[i]
+    fun tap(state: MachineState, index: Int) {
+        state.select(index)
+        ring(state, index, 0.8f)
+    }
 
-    fun tap(state: MachineState, index: Int) = ring(state, index, 0.8f)
+    /** Sound a note on its own, from the middle of the board. */
+    fun preview(degree: Int) = chimes.play(degree, place(P(0f, 1.4f)), 0.9f)
 
     fun indexOf(entity: Entity?): Int {
         var e = entity
@@ -222,7 +269,7 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
     }
 
     fun start(state: MachineState) {
-        if (!built) return
+        if (!built || !state.hasSong) return
         apply(state)
         runTime = -0.35f
         running = true
@@ -271,15 +318,17 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
     }
 
     private fun ring(state: MachineState, i: Int, volume: Float) {
-        val bar = state.machine.bars.getOrNull(i) ?: return
+        if (i !in kick.indices || i >= state.bars.size) return
+        val bar = state.shown(i)
         kick[i] = 1f
-        chimes.play(bar.degree, place(shown(state, i)), volume)
+        chimes.play(bar.degree, place(bar.center), volume)
     }
 
     fun tick(dt: Float, state: MachineState) {
         if (!built) return
         time += dt
 
+        if (running && !state.hasSong) running = false
         if (running) {
             runTime += dt
             val m = state.machine
@@ -311,7 +360,7 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
             } else {
                 marble.at(place(m.release) + Vector3(0f, 0.004f * sin(time * 30f), 0f))
             }
-        } else if (!state.playing) {
+        } else if (state.hasSong && !state.playing) {
             marble.at(place(state.machine.release) + Vector3(0f, 0.012f * sin(time * 2.4f), 0f))
         }
 
@@ -324,7 +373,7 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
             val swell = if (next > 0f) 0.45f + 0.75f * next else 1f
             glows[i].at(if (next > 0f) Vector3(0f, 0f, -0.035f) else HIDDEN).scaled(Vector3(swell, swell, 1f))
             val dip = 0.016f * next * sin(next * 22f)
-            bars[i].at(place(shown(state, i)) + Vector3(0f, -dip, 0f))
+            if (i < state.bars.size) bars[i].at(place(state.shown(i).center) + Vector3(0f, -dip, 0f))
         }
 
         // Loose marbles are removed after a while.

@@ -65,6 +65,7 @@ object Composer {
     const val BOTTOM = 0.86f
     const val HALF_WIDTH = 0.78f
     private const val DROP = 0.42f
+    const val MAX_NOTES = 16
 
     /** Longer bars for lower notes, as on a real glockenspiel. */
     fun barLength(degree: Int): Float = 0.17f - 0.0055f * degree.coerceIn(0, 14)
@@ -140,11 +141,15 @@ object Composer {
      * Search for bar positions, note by note, backing up when a choice leaves the marble no clean
      * way on. [strictness] is lowered in steps if a long tune cannot be packed at the first try.
      */
-    fun build(tune: Tune): Machine {
-        for (slack in listOf(0.012f, 0.004f, -0.004f, -0.016f)) {
+    fun build(tune: Tune): Machine = tryBuild(tune) ?: error("No machine found for ${tune.id}")
+
+    /** Like [build], but returns null for a tune that cannot be packed onto the board. */
+    fun tryBuild(tune: Tune): Machine? {
+        if (tune.notes.isEmpty() || tune.notes.size > MAX_NOTES) return null
+        for (slack in listOf(0.012f, 0.004f, -0.004f, -0.016f, -0.026f)) {
             solve(tune, slack)?.let { return it }
         }
-        error("No machine found for ${tune.id}")
+        return null
     }
 
     private fun solve(tune: Tune, slack: Float): Machine? {
@@ -152,7 +157,7 @@ object Composer {
         val step = if (n > 1) (TOP - BOTTOM) / (n - 1) else 0f
         val bars = ArrayList<Bar>(n)
         val flights = ArrayList<Flight>(n + 1)
-        var budget = 60_000
+        var budget = 25_000
 
         // The marble is released above the first bar and falls straight onto it.
         val firstHit = P(-0.34f, TOP)
@@ -197,7 +202,7 @@ object Composer {
     }
 }
 
-/** Tunes that are in the public domain, plus one written for the app. */
+/** Bundled tunes: traditional or long out of copyright, plus one written for the app. */
 object Tunes {
     private fun n(vararg d: Int) = d.map { Note(it) }
 
@@ -212,8 +217,22 @@ object Tunes {
                 n(2, 2, 3, 4, 4, 3, 2, 1, 0, 0, 1) + Note(2, 1.5f) + Note(1, 0.8f) + Note(1, 1.6f),
             ),
             Tune(
+                "mary", "Mary's Lamb", "Traditional, public domain", 0.44f,
+                n(2, 1, 0, 1, 2, 2) + Note(2, 1.6f) + n(1, 1) + Note(1, 1.6f) + n(2, 4) + Note(4, 1.6f),
+            ),
+            Tune(
+                "jacques", "Frère Jacques", "Traditional, public domain", 0.44f,
+                n(0, 1, 2, 0, 0, 1, 2, 0, 2, 3) + Note(4, 1.7f) + n(2, 3) + Note(4, 1.7f),
+            ),
+            Tune(
+                "jingle", "Jingle Bells", "James Pierpont, 1857, public domain", 0.4f,
+                n(2, 2) + Note(2, 1.8f) + n(2, 2) + Note(2, 1.8f) + n(2, 4) + Note(0, 1.3f) + Note(1, 0.7f) + Note(2, 2f),
+            ),
+            Tune(
                 "rain", "Rain on the Roof", "Written for Chimefall", 0.42f,
                 listOf(Note(9), Note(7), Note(4), Note(5), Note(7, 1.5f), Note(11), Note(9), Note(7, 1.5f), Note(4), Note(2), Note(0, 1.8f)),
             ),
         )
+
+    fun byId(id: String): Tune = all.first { it.id == id }
 }
