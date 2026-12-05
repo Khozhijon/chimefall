@@ -113,7 +113,7 @@ fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(Mode.LISTEN to "Listen", Mode.PUZZLE to "Puzzle", Mode.COMPOSE to "Compose", Mode.BUILD to "Free build").forEach { (mode, label) ->
+            listOf(Mode.LISTEN to "Listen", Mode.PUZZLE to "Puzzle", Mode.COMPOSE to "Compose", Mode.BUILD to "Free build", Mode.AROUND to "Around you").forEach { (mode, label) ->
                 Key(label, selected = state.mode == mode) { state.switchTo(mode) }
             }
         }
@@ -122,6 +122,7 @@ fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
             Mode.PUZZLE -> Puzzle(state)
             Mode.COMPOSE -> Compose(state, onBuild)
             Mode.BUILD -> Build(state)
+            Mode.AROUND -> Around(state)
         }
     }
 }
@@ -147,6 +148,23 @@ private fun Listen(state: MachineState) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
         Key("Pour marbles") { state.pour() }
         if (state.scrambled) Key("Repair") { state.repair() } else Key("Scramble") { state.scramble() }
+    }
+}
+
+@Composable
+private fun Around(state: MachineState) {
+    state.tunes.chunked(4).forEachIndexed { row, tunes ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            tunes.forEachIndexed { col, tune ->
+                val i = row * 4 + col
+                Key(tune.title, selected = i == state.index, small = true) { state.choose(i) }
+            }
+        }
+    }
+    Text("${state.machine.tune.credit}  ·  ${state.machine.bars.size} bars around you  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 17.sp)
+    Message(state)
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
     }
 }
 

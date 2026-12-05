@@ -7,8 +7,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** LISTEN: play a tune's machine. PUZZLE: repair one. COMPOSE: write a tune. BUILD: make your own contraption. */
-enum class Mode { LISTEN, PUZZLE, COMPOSE, BUILD }
+/** LISTEN: play a tune's machine. PUZZLE: repair one. COMPOSE: write a tune. BUILD: make your own contraption. AROUND: the tune's machine surrounds you. */
+enum class Mode { LISTEN, PUZZLE, COMPOSE, BUILD, AROUND }
 
 /** Single source of truth for the machine on the board: panels and the 3D scene both read it. */
 class MachineState(context: Context, machines: List<Machine>) {
@@ -144,6 +144,10 @@ class MachineState(context: Context, machines: List<Machine>) {
                 showDraft()
                 message = "Tap the keys to write a tune, then build its machine."
             }
+            Mode.AROUND -> {
+                board(emptyList(), emptyList())
+                message = "You are in the middle. Drop the marble and follow it round."
+            }
             Mode.BUILD -> {
                 board(Codec.bars(prefs.getString("build", null)), emptyList())
                 message = "Add bars, drag them anywhere, then pour marbles on your own machine."
@@ -154,9 +158,9 @@ class MachineState(context: Context, machines: List<Machine>) {
     // ---- listen ----
 
     fun choose(i: Int) {
-        if (mode != Mode.LISTEN || i !in library.indices) return
+        if ((mode != Mode.LISTEN && mode != Mode.AROUND) || i !in library.indices) return
         index = i
-        showTune()
+        if (mode == Mode.AROUND) board(emptyList(), emptyList()) else showTune()
         message = "Built the machine for ${machine.tune.title}."
     }
 
@@ -174,7 +178,7 @@ class MachineState(context: Context, machines: List<Machine>) {
     }
 
     fun play() {
-        if (!hasSong || playing) return
+        if ((!hasSong && mode != Mode.AROUND) || playing) return
         notesPlayed = 0
         playing = true
         if (mode == Mode.PUZZLE) drops++

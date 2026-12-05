@@ -53,7 +53,7 @@ class Chimes(private val context: Context) {
 
     fun play(degree: Int, at: Vector3, volume: Float = 1f) {
         val d = degree.coerceIn(0, NOTES - 1)
-        Log.i("Chimefall", "note $d ${System.currentTimeMillis()} $volume")
+        Log.i("Chimefall", "note $d ${System.currentTimeMillis()} $volume ${at.x} ${at.z}")
         val player = players.getOrNull(d)
         if (player == null) {
             pool.play(ids[d], volume, volume, 1, 0, 1f)

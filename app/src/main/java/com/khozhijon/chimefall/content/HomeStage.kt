@@ -22,6 +22,9 @@ import com.khozhijon.chimefall.model.MachineState
 import com.khozhijon.chimefall.model.Tunes
 import com.khozhijon.chimefall.scene.MachineScene
 import com.khozhijon.chimefall.scene.Parts
+import com.khozhijon.chimefall.model.RoomComposer
+import com.khozhijon.chimefall.scene.RoomScene
+import com.pico.spatial.core.ecs.Entity
 import com.khozhijon.chimefall.scene.at
 import com.khozhijon.chimefall.scene.rotated
 import com.khozhijon.chimefall.sound.Chimes
@@ -61,12 +64,16 @@ fun HomeStage() {
     val timeScale = remember { captureTimeScale() }
     val chimes = remember { Chimes(context.applicationContext) }
     val scene = remember { MachineScene(chimes, timeScale) }
+    val room = remember { RoomScene(chimes) }
+    val speakers = remember { Entity() }
     var state by remember { mutableStateOf<MachineState?>(null) }
     var sceneReady by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
             scene.destroy()
+            room.root.destroy()
+            speakers.destroy()
             chimes.release()
         }
     }
@@ -96,8 +103,23 @@ fun HomeStage() {
     LaunchedEffect(state, sceneReady) {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
-        snapshotFlow { s.run }.collect { if (it > 0) scene.start(s) }
+        snapshotFlow { s.run }.collect { if (it > 0) if (s.mode == Mode.AROUND) room.start() else scene.start(s) }
     }
+    // Swap the board for the surrounding machine and back.
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { (s.mode == Mode.AROUND) to s.index }.collect { (around, _) ->
+            if (around) {
+                scene.root.at(Vector3(0f, -50f, 0f))
+                room.show(RoomComposer.build(s.machine.tune))
+            } else {
+                room.hide()
+                scene.root.at(Vector3(0f, MachineScene.LIFT, 0f))
+            }
+        }
+    }
+
     LaunchedEffect(state, sceneReady) {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
@@ -130,7 +152,10 @@ fun HomeStage() {
             withFrameNanos { now ->
                 val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
                 last = now
-                state?.let { scene.tick(dt * timeScale, it) }
+                state?.let {
+                    scene.tick(dt * timeScale, it)
+                    if (it.mode == Mode.AROUND) room.tick(dt * timeScale, it)
+                }
             }
         }
     }
@@ -144,8 +169,13 @@ fun HomeStage() {
                 .pointerInput(Unit) {
                     detectSpatialTapGesture(context, targetedToEntity = TargetEntity.any()) { tap ->
                         val s = state ?: return@detectSpatialTapGesture
-                        val i = scene.indexOf(tap.targetEntity)
-                        if (i >= 0) scene.tap(s, i)
+                        if (s.mode == Mode.AROUND) {
+                            val n = room.indexOf(tap.targetEntity)
+                            if (n >= 0) room.ring(n, 0.8f)
+                        } else {
+                            val i = scene.indexOf(tap.targetEntity)
+                            if (i >= 0) scene.tap(s, i)
+                        }
                     }
                 }
                 .pointerInput(Unit) {
@@ -155,7 +185,7 @@ fun HomeStage() {
                         onDragEnd = { end -> state?.release(scene.indexOf(end.targetEntity)) },
                     ) { drag ->
                         val s = state ?: return@detectSpatialDragGesture
-                        if (s.mode == Mode.COMPOSE) return@detectSpatialDragGesture
+                        if (s.mode == Mode.COMPOSE || s.mode == Mode.AROUND) return@detectSpatialDragGesture
                         val i = scene.indexOf(drag.targetEntity)
                         if (i < 0) return@detectSpatialDragGesture
                         val dx = with(density) { converter.dpToLength(drag.dragAmount.x.toDp(), LengthUnit.Meters) }
@@ -167,7 +197,11 @@ fun HomeStage() {
         initial = { content, attachments ->
             scene.build(Parts.load())
             content.addEntity(scene.root)
-            chimes.attach(scene.root)
+            room.build(Parts.load())
+            content.addEntity(room.root)
+            speakers.at(Vector3(0f, MachineScene.LIFT, 0f))
+            content.addEntity(speakers)
+            chimes.attach(speakers)
             content.subscribe(CollisionEvents.Enter::class.java) { event -> state?.let { scene.contact(it, event.entityA, event.entityB) } }
             attachments.entity(PANEL)?.let { panel ->
                 panel.at(Vector3(0f, 0.97f, -1.15f)).rotated(EulerAngles(-24f, 0f, 0f))
