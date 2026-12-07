@@ -56,7 +56,7 @@ object RoomComposer {
     const val RADIUS = 1.65f
     const val TOP = 1.98f
     const val BOTTOM = 0.84f
-    const val START = -48f
+    const val START = -28f
     const val MARBLE = 0.056f
     const val THICK = 0.042f
     const val WIDTH = 0.14f

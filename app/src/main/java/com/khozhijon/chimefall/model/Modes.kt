@@ -16,6 +16,17 @@ object Levels {
             Level("rain", 7, 67, "Storm damage"),
         )
 
+    /**
+     * Which bars slid down their stands in the room, and how far in metres. The second bar, straight
+     * ahead of the player, is always one of them, so the puzzle shows itself. Same seed, same puzzle.
+     */
+    fun roomSlips(bars: Int, count: Int, seed: Int): Map<Int, Float> {
+        val random = Random(seed)
+        val ahead = 1.coerceAtMost(bars - 1)
+        val others = (0 until bars).filter { it != ahead }.shuffled(random)
+        return (listOf(ahead) + others).take(count.coerceAtMost(bars)).associateWith { 0.2f + random.nextFloat() * 0.14f }
+    }
+
     /** Three stars for fixing it before the first test drop, one fewer for each extra drop. */
     fun stars(drops: Int): Int = (4 - drops).coerceIn(1, 3)
 

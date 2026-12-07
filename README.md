@@ -4,9 +4,9 @@ Chimefall is a spatial app for PICO OS 6. Choose a tune, or write your own, and 
 
 ## What you can do
 
-- **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble. **Knock bars loose** slides three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
+- **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble (tap it, or press the button). A floating note in the room says what to do next. **Knock bars loose** slides three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
 - **Board.** The same tune as a machine on a walnut board in front of you, to see the whole contraption at once; **Pour marbles** adds loose ones.
-- **Puzzle.** Six levels in which bars on the board have slipped. Drag each back to its golden outline (or spend a hint), then drop the marble to test. Fewer test drops earn more stars.
+- **Puzzle.** Six levels in the same circle, with more bars slipped each time. Find them all round you, drag each back to its golden outline (or spend a hint), then drop the marble to test. Fewer test drops earn more stars.
 - **Compose.** Tap notes on a small keyboard, hold notes longer, press **Build my machine**. Your tune's machine appears around you and is saved.
 - **Free build.** Add bars of any note, drag, turn and remove them, then pour loose marbles into your own contraption. They run on the PICO Spatial SDK physics engine, so every pour makes new music. Your layout is saved.
 
@@ -44,9 +44,9 @@ pico-cli app launch com.khozhijon.chimefall
 
 1. Install the APK from the latest GitHub release and open **Chimefall**. It opens in **Around you**.
 2. Press **Drop the marble** and turn to follow it all the way round. Try other tunes.
-3. Press **Knock bars loose**. The bar straight ahead slides down: drag it up to its golden outline (emulator: hold the left mouse button on the bar and move up). Drop the marble again: it passes the repaired bar and breaks at the next loose one. **Put them back** repairs the rest.
+3. Press **Knock bars loose** (in **Around you**). The bar straight ahead slides down: drag it up to its golden outline (emulator: hold the left mouse button on the bar and move up). Drop the marble again: it passes the repaired bar and breaks at the next loose one. **Put them back** repairs the rest.
 4. **Compose**: tap at least four notes, press **Build my machine**, then drop.
-5. **Puzzle**: fix level 1 by dragging, or press **Hint**, then **Drop the marble**.
+5. **Puzzle**: level 1 has two bars down, one straight ahead. Fix by dragging, or press **Hint** twice, then **Drop the marble**.
 6. **Free build**: **Add bar** a few times, drag or tilt them, then **Pour marbles**.
 
 ## How it was built

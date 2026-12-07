@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -17,6 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.khozhijon.chimefall.model.Composer
+import com.khozhijon.chimefall.model.Studio
 import com.khozhijon.chimefall.model.MachineFile
 import com.khozhijon.chimefall.model.MachineState
 import com.khozhijon.chimefall.model.Tunes
@@ -45,6 +47,7 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "Chimefall"
 private const val PANEL = "panel"
+private const val GUIDE = "guide"
 
 /**
  * Capture aid: `adb shell setprop debug.chime.timescale 0.25` slows the song marble and the physics
@@ -68,6 +71,8 @@ fun HomeStage() {
     val speakers = remember { Entity() }
     var state by remember { mutableStateOf<MachineState?>(null) }
     var sceneReady by remember { mutableStateOf(false) }
+    var guide by remember { mutableStateOf<Entity?>(null) }
+    var roomShown by remember { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -89,7 +94,7 @@ fun HomeStage() {
                         .getOrNull()
                         ?.let { MachineFile.decode(it, Tunes.all) }
                         ?: Tunes.all.map { Composer.build(it) }
-                bundled + listOfNotNull(mine?.let { Composer.tryBuild(it) })
+                bundled + listOfNotNull(mine?.let { Studio.build(it) })
             }
         Log.i(TAG, "composed ${machines.size} machines in ${System.currentTimeMillis() - started} ms")
         state = MachineState(context.applicationContext, machines)
@@ -103,17 +108,18 @@ fun HomeStage() {
     LaunchedEffect(state, sceneReady) {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
-        snapshotFlow { s.run }.collect { if (it > 0) if (s.mode == Mode.AROUND) room.start() else scene.start(s) }
+        snapshotFlow { s.run }.collect { if (it > 0) if (s.inRoom) room.start() else scene.start(s) }
     }
     // Swap the board for the surrounding machine and back.
     LaunchedEffect(state, sceneReady) {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
-        snapshotFlow { (s.mode == Mode.AROUND) to s.machine.tune }.collect { (around, tune) ->
-            if (around) {
+        snapshotFlow { Triple(s.inRoom, s.mode, s.machine.tune) }.collect { (inRoom, _, tune) ->
+            if (inRoom) {
                 scene.root.at(Vector3(0f, -50f, 0f))
                 room.show(withContext(Dispatchers.Default) { RoomComposer.build(tune) })
                 room.apply(s)
+                roomShown++
             } else {
                 room.hide()
                 scene.root.at(Vector3(0f, MachineScene.LIFT, 0f))
@@ -125,6 +131,20 @@ fun HomeStage() {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
         snapshotFlow { s.roomVersion }.collect { room.apply(s) }
+    }
+
+    // Move the floating note to whatever needs doing next.
+    LaunchedEffect(state, sceneReady, guide) {
+        val s = state ?: return@LaunchedEffect
+        val note = guide ?: return@LaunchedEffect
+        snapshotFlow { listOf(s.guide != null, s.guideBar, s.roomVersion, roomShown) }.collect {
+            val spot = if (s.guide != null) room.guideSpot(s) else null
+            if (spot == null) {
+                note.at(Vector3(0f, -60f, 0f))
+            } else {
+                note.at(spot.first).rotated(EulerAngles(0f, -spot.second, 0f))
+            }
+        }
     }
 
     LaunchedEffect(state, sceneReady) {
@@ -145,7 +165,7 @@ fun HomeStage() {
             s.startBuilding()?.let { tune ->
                 scope.launch {
                     val t = System.currentTimeMillis()
-                    val machine = withContext(Dispatchers.Default) { Composer.tryBuild(tune) }
+                    val machine = withContext(Dispatchers.Default) { Studio.build(tune) }
                     Log.i(TAG, "built user tune, ${tune.notes.size} notes: ${machine != null} in ${System.currentTimeMillis() - t} ms")
                     s.built(machine)
                 }
@@ -161,7 +181,7 @@ fun HomeStage() {
                 last = now
                 state?.let {
                     scene.tick(dt * timeScale, it)
-                    if (it.mode == Mode.AROUND) room.tick(dt * timeScale, it)
+                    if (it.inRoom) room.tick(dt * timeScale, it)
                 }
             }
         }
@@ -176,9 +196,9 @@ fun HomeStage() {
                 .pointerInput(Unit) {
                     detectSpatialTapGesture(context, targetedToEntity = TargetEntity.any()) { tap ->
                         val s = state ?: return@detectSpatialTapGesture
-                        if (s.mode == Mode.AROUND) {
+                        if (s.inRoom) {
                             val n = room.indexOf(tap.targetEntity)
-                            if (n >= 0) room.ring(n, 0.8f)
+                            if (room.isMarble(tap.targetEntity)) s.play() else if (n >= 0) room.ring(n, 0.8f)
                         } else {
                             val i = scene.indexOf(tap.targetEntity)
                             if (i >= 0) scene.tap(s, i)
@@ -191,12 +211,12 @@ fun HomeStage() {
                         targetedToEntity = TargetEntity.any(),
                         onDragEnd = { end ->
                             val s = state ?: return@detectSpatialDragGesture
-                            if (s.mode == Mode.AROUND) s.settle(room.indexOf(end.targetEntity)) else s.release(scene.indexOf(end.targetEntity))
+                            if (s.inRoom) s.settle(room.indexOf(end.targetEntity)) else s.release(scene.indexOf(end.targetEntity))
                         },
                     ) { drag ->
                         val s = state ?: return@detectSpatialDragGesture
                         if (s.mode == Mode.COMPOSE) return@detectSpatialDragGesture
-                        if (s.mode == Mode.AROUND) {
+                        if (s.inRoom) {
                             val bar = room.indexOf(drag.targetEntity)
                             if (bar >= 0) {
                                 val down = with(density) { converter.dpToLength(drag.dragAmount.y.toDp(), LengthUnit.Meters) }
@@ -211,7 +231,10 @@ fun HomeStage() {
                         s.drag(i, dx, -dy)
                     }
                 },
-        attachments = { AttachmentPanel(PANEL) { ControlPanel(state, build) } },
+        attachments = {
+            AttachmentPanel(PANEL) { ControlPanel(state, build) }
+            AttachmentPanel(GUIDE) { GuideNote(state) }
+        },
         initial = { content, attachments ->
             scene.build(Parts.load())
             content.addEntity(scene.root)
@@ -222,9 +245,14 @@ fun HomeStage() {
             chimes.attach(speakers)
             content.subscribe(CollisionEvents.Enter::class.java) { event -> state?.let { scene.contact(it, event.entityA, event.entityB) } }
             attachments.entity(PANEL)?.let { panel ->
-                panel.at(Vector3(0f, 0.97f, -1.15f)).rotated(EulerAngles(-24f, 0f, 0f))
+                panel.at(Vector3(0f, 1.07f, -1.2f)).rotated(EulerAngles(-24f, 0f, 0f))
                 panel.components[TransformComponent::class.java]?.scaleVector = Vector3(0.74f, 0.74f, 0.74f)
                 content.addEntity(panel)
+            }
+            attachments.entity(GUIDE)?.let { note ->
+                note.at(Vector3(0f, -60f, 0f))
+                content.addEntity(note)
+                guide = note
             }
             sceneReady = true
         },

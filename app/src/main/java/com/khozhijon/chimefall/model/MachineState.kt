@@ -102,6 +102,10 @@ class MachineState(context: Context, machines: List<Machine>) {
     var roomVersion by mutableIntStateOf(0)
         private set
 
+    /** A full run just reached the bowl. */
+    var completed by mutableStateOf(false)
+        private set
+
     init {
         draft.addAll(Codec.notes(prefs.getString("draft", null)) ?: emptyList())
         board(emptyList(), emptyList())
@@ -109,14 +113,34 @@ class MachineState(context: Context, machines: List<Machine>) {
         message = AROUND_HELLO
     }
 
+    /** The tune's machine surrounds the player: listening and the puzzle both happen in the room. */
+    val inRoom: Boolean
+        get() = mode == Mode.AROUND || mode == Mode.PUZZLE
+
+    /** The bar the floating note points at, or -1 for the marble. */
+    val guideBar: Int
+        get() = if (inRoom) sag.indices.firstOrNull { !roomHome(it) } ?: -1 else -1
+
+    /** The floating note in the room: what to do next, or null while the marble flies. */
+    val guide: String?
+        get() =
+            when {
+                !inRoom || playing -> null
+                roomLoose > 0 -> "Pull this bar up"
+                mode == Mode.PUZZLE && solved -> "Solved!"
+                completed -> "Full circle!"
+                else -> "Tap the marble to drop it"
+            }
+
     fun roomHome(i: Int): Boolean = (sag.getOrNull(i) ?: 0f) < ROOM_SNAP
 
     val roomLoose: Int
         get() = sag.indices.count { !roomHome(it) }
 
     private fun resetRoom() {
+        completed = false
         sag.clear()
-        repeat(machine.bars.size) { sag.add(0f) }
+        repeat(machine.tune.notes.size) { sag.add(0f) }
         roomVersion++
     }
 
@@ -124,7 +148,7 @@ class MachineState(context: Context, machines: List<Machine>) {
     fun knockLoose() {
         if (mode != Mode.AROUND || playing) return
         resetRoom()
-        for (i in listOf(2, sag.size / 2, sag.size - 3).distinct()) if (i in sag.indices) sag[i] = ROOM_SLIP
+        for (i in listOf(1, sag.size / 2, sag.size - 3).distinct()) if (i in sag.indices) sag[i] = ROOM_SLIP
         roomVersion++
         message = "$roomLoose bars slid down. Pull each one up to its golden outline."
     }
@@ -137,14 +161,14 @@ class MachineState(context: Context, machines: List<Machine>) {
 
     /** Drag bar [i] up (positive) or down its stand. */
     fun lift(i: Int, up: Float) {
-        if (mode != Mode.AROUND || i !in sag.indices || sag[i] == 0f) return
+        if (!inRoom || i !in sag.indices || sag[i] == 0f) return
         sag[i] = (sag[i] - up).coerceIn(0.001f, ROOM_SLIP)
         roomVersion++
     }
 
     /** Let go close to the outline: the bar clicks home. */
     fun settle(i: Int) {
-        if (mode != Mode.AROUND || i !in sag.indices || sag[i] == 0f || sag[i] >= ROOM_SNAP) return
+        if (!inRoom || i !in sag.indices || sag[i] == 0f || sag[i] >= ROOM_SNAP) return
         sag[i] = 0f
         roomVersion++
         message = if (roomLoose == 0) "Repaired. Drop the marble to hear it whole." else "Click! $roomLoose to go."
@@ -152,7 +176,7 @@ class MachineState(context: Context, machines: List<Machine>) {
 
     /** True when the marble can be dropped: the board holds a composed machine. */
     val hasSong: Boolean
-        get() = mode == Mode.LISTEN || mode == Mode.PUZZLE
+        get() = mode == Mode.LISTEN
 
     fun inPlace(i: Int): Boolean = i in tuned.indices && (bars[i].center - tuned[i].center).length < SNAP
 
@@ -184,6 +208,7 @@ class MachineState(context: Context, machines: List<Machine>) {
         selected = -1
         when (next) {
             Mode.LISTEN -> {
+                if (library[index].bars.isEmpty()) index = 0
                 showTune()
                 message = "Pick a tune and drop the marble."
             }
@@ -208,6 +233,10 @@ class MachineState(context: Context, machines: List<Machine>) {
 
     fun choose(i: Int) {
         if ((mode != Mode.LISTEN && mode != Mode.AROUND) || i !in library.indices) return
+        if (mode == Mode.LISTEN && library[i].bars.isEmpty()) {
+            message = "That tune is too tangled for the flat board. Play it in Around you."
+            return
+        }
         index = i
         if (mode == Mode.AROUND) {
             board(emptyList(), emptyList())
@@ -232,7 +261,8 @@ class MachineState(context: Context, machines: List<Machine>) {
     }
 
     fun play() {
-        if ((!hasSong && mode != Mode.AROUND) || playing) return
+        if ((!hasSong && !inRoom) || playing) return
+        completed = false
         notesPlayed = 0
         playing = true
         if (mode == Mode.PUZZLE) drops++
@@ -256,6 +286,7 @@ class MachineState(context: Context, machines: List<Machine>) {
             message = "The tune broke at bar ${missedAt + 1}. Put it back and drop again."
             return
         }
+        completed = inRoom
         if (mode == Mode.PUZZLE) {
             solved = true
             val stars = Levels.stars(drops)
@@ -282,20 +313,21 @@ class MachineState(context: Context, machines: List<Machine>) {
         drops = 0
         solved = false
         val l = Levels.all[i]
-        val home = byId(l.tuneId).bars
-        val moved = Levels.scramble(home, l.slipped, l.seed)
-        board(home.mapIndexed { k, b -> b.copy(center = moved[k]) }, home)
-        message = "${l.slipped} bars slipped. Drag them back to the golden outlines, then drop."
+        board(emptyList(), emptyList())
+        resetRoom()
+        Levels.roomSlips(sag.size, l.slipped, l.seed).forEach { (k, down) -> sag[k] = down }
+        roomVersion++
+        message = "${l.slipped} bars slid down round you. Pull each up to its golden outline, then drop the marble."
     }
 
     /** PUZZLE: put one slipped bar back. It costs like a test drop. */
     fun hint() {
         if (mode != Mode.PUZZLE || playing) return
-        val i = tuned.indices.firstOrNull { !inPlace(it) } ?: return
-        bars[i] = tuned[i]
+        val i = sag.indices.firstOrNull { !roomHome(it) } ?: return
+        sag[i] = 0f
         drops++
-        layoutVersion++
-        message = if (misplaced == 0) "All bars home. Drop the marble to hear it whole." else "One bar returned. $misplaced to go."
+        roomVersion++
+        message = if (roomLoose == 0) "All bars home. Drop the marble to hear it whole." else "One bar returned. $roomLoose to go."
     }
 
     // ---- moving bars (all modes with bars) ----
@@ -386,7 +418,7 @@ class MachineState(context: Context, machines: List<Machine>) {
     fun built(result: Machine?) {
         building = false
         if (result == null) {
-            message = "That tune will not fit on the board. Try a shorter one or move some notes."
+            message = "That tune would not hang. Try a shorter one or change some notes."
             return
         }
         val at = library.indexOfFirst { it.tune.id == MY_ID }
@@ -462,7 +494,7 @@ class MachineState(context: Context, machines: List<Machine>) {
         /** AROUND: how far a knocked bar slides, and how close counts as home. */
         const val ROOM_SLIP = 0.34f
         const val ROOM_SNAP = 0.07f
-        private const val AROUND_HELLO = "1. Drop the marble  2. Turn and follow it round you  3. Knock bars loose and pull them back"
+        private const val AROUND_HELLO = "1. Tap the marble  2. Turn and follow it round you  3. Knock bars loose and pull them back"
 
         const val SNAP = 0.06f
         const val MIN_NOTES = 4

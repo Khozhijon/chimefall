@@ -92,6 +92,15 @@ private fun Keyboard(selected: Int = -1, onKey: (Int) -> Unit) {
     }
 }
 
+/** The floating note beside the marble or the next loose bar. */
+@Composable
+fun GuideNote(state: MachineState?) {
+    val shape = RoundedCornerShape(30.dp)
+    Box(Modifier.width(360.dp).clip(shape).background(PanelBrush).border(3.dp, Gold, shape).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+        Text(state?.guide ?: " ", color = Gold, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @Composable
 fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
     val shape = RoundedCornerShape(38.dp)
@@ -102,7 +111,7 @@ fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Chimefall", color = Gold, fontSize = 58.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(16.dp))
-            Text("choose a tune and the room builds the machine that plays it", color = Muted, fontSize = 18.sp, modifier = Modifier.weight(1f).padding(top = 12.dp))
+            Text("choose a tune: its marble machine builds itself around you", color = Muted, fontSize = 18.sp, modifier = Modifier.weight(1f).padding(top = 12.dp))
             if (state != null) {
                 @Suppress("UNUSED_VARIABLE") val v = state.progressVersion
                 Text("★ ${state.totalStars} / ${Levels.all.size * 3}", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -113,7 +122,7 @@ fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(Mode.AROUND to "Around you", Mode.LISTEN to "Board", Mode.PUZZLE to "Puzzle", Mode.COMPOSE to "Compose", Mode.BUILD to "Free build").forEach { (mode, label) ->
+            listOf(Mode.AROUND to "Around you", Mode.PUZZLE to "Puzzle", Mode.COMPOSE to "Compose", Mode.LISTEN to "Board", Mode.BUILD to "Free build").forEach { (mode, label) ->
                 Key(label, selected = state.mode == mode) { state.switchTo(mode) }
             }
         }
@@ -161,7 +170,7 @@ private fun Around(state: MachineState) {
             }
         }
     }
-    Text("${state.machine.tune.credit}  ·  ${state.machine.bars.size} bars around you  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 17.sp)
+    Text("${state.machine.tune.credit}  ·  ${state.machine.tune.notes.size} bars around you  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 17.sp)
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
@@ -174,7 +183,7 @@ private fun Around(state: MachineState) {
 @Composable
 private fun Puzzle(state: MachineState) {
     @Suppress("UNUSED_VARIABLE") val v = state.progressVersion
-    @Suppress("UNUSED_VARIABLE") val moved = state.layoutVersion
+    @Suppress("UNUSED_VARIABLE") val moved = state.roomVersion
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Levels.all.forEachIndexed { i, level ->
             val stars = state.stars(i)
@@ -182,11 +191,11 @@ private fun Puzzle(state: MachineState) {
         }
     }
     val level = Levels.all[state.level]
-    Text("Level ${state.level + 1}: ${level.name}  ·  ${state.machine.tune.title}  ·  ${state.misplaced} bars to fix  ·  ${state.drops} test drops", color = Muted, fontSize = 18.sp)
+    Text("Level ${state.level + 1}: ${level.name}  ·  ${state.machine.tune.title}  ·  ${state.roomLoose} bars to fix  ·  ${state.drops} test drops", color = Muted, fontSize = 18.sp)
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
-        Key("Hint", enabled = !state.playing && state.misplaced > 0) { state.hint() }
+        Key("Hint", enabled = !state.playing && state.roomLoose > 0) { state.hint() }
         Key("Restart level") { state.startLevel(state.level) }
         if (state.solved && state.level < Levels.all.lastIndex) Key("Next level", primary = true) { state.startLevel(state.level + 1) }
     }

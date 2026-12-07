@@ -1,7 +1,7 @@
 """Model Chimefall's cabinet, funnel and bowl in Blender and export them as GLB.
 
-Every shape and texture is generated here: nothing downloaded. Helpers are shared with
-make_models.py. Run:  Blender --background --factory-startup --python make_machine.py -- <out> [preview]
+Every shape and texture is generated here: nothing downloaded. Helpers are in
+helpers.py. Run:  Blender --background --factory-startup --python make_machine.py -- <out> [preview]
 
 Convention: metres; Blender -Y is the front (the user's side). The cabinet's origin is the centre of
 the board; the funnel's is the resting marble; the bowl's is its rim centre.
@@ -20,9 +20,8 @@ ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = ARGS[0] if ARGS else os.path.join(HERE, "out")
 PREVIEW = ARGS[1] if len(ARGS) > 1 else None
 
-# Borrow the helpers (materials, lathe, box, torus, tube, preview) without running that script's main.
-source = open(os.path.join(HERE, "make_models.py")).read().rsplit("\nmain()", 1)[0]
-exec(compile(source, "make_models", "exec"))
+# Shared helpers (materials, lathe, box, torus, tube, preview).
+exec(compile(open(os.path.join(HERE, "helpers.py")).read(), "helpers", "exec"))
 
 BOARD_W, BOARD_H = 1.9, 1.95
 FLOOR = -1.62  # floor, relative to the board's centre

@@ -27,6 +27,7 @@ import com.pico.spatial.core.ecs.simulation.CollisionResponseMode
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
@@ -61,6 +62,9 @@ class RoomScene(private val chimes: Chimes) {
     private var running = false
     private var nextBar = 0
     private var built = false
+    /** Seconds since a full run ended, while the circle lights up again; negative when idle. */
+    private var finale = -1f
+    private var finaleBar = 0
 
     fun build(parts: Parts) {
         if (built) return
@@ -77,6 +81,18 @@ class RoomScene(private val chimes: Chimes) {
         marbleFace.addChild(sprite(0.46f, 0.46f, 0xFF6FC4FF, 0.95f, flareTex))
         marbleFace.addChild(sprite(0.2f, 0.2f, 0xFFFFFFFF, 0.75f, glowTex))
         marble.addChild(marbleFace)
+        // Tapping the waiting marble drops it.
+        marble.components.set(
+            CollisionComponent(
+                collisionShape = listOf(ShapeResource.createBox(Vector3(0.24f, 0.24f, 0.24f))),
+                physicsMaterial = PhysicsMaterialResource(0.05f, 0.05f, 0.7f),
+                collisionResponseMode = CollisionResponseMode.COLLIDER_FULL,
+                collisionFilter = CollisionFilter.COLLISION_FILTER_DEFAULT,
+                collisionInfoDetailLevel = CollisionInfoDetailLevel.BRIEF,
+            )
+        )
+        marble.components.set(InteractableComponent())
+        marble.components.set(HoverEffectComponent())
         root.addChild(marble)
         repeat(TRAIL) { i ->
             val s = 0.25f * (1f - i / TRAIL.toFloat()) + 0.04f
@@ -91,7 +107,7 @@ class RoomScene(private val chimes: Chimes) {
 
     fun show(next: RoomMachine) {
         if (!built) return
-        running = false
+        calm()
         if (next != machine) {
             machine = next
             stage.getChildren().toList().forEach { it.destroy() }
@@ -112,9 +128,43 @@ class RoomScene(private val chimes: Chimes) {
         root.at(Vector3(0f, 0f, 0f))
     }
 
+    /** Stop any run and put the lights out. */
+    private fun calm() {
+        running = false
+        finale = -1f
+        for (i in lit.indices) douse(i)
+        trail.forEach { it.at(HIDDEN) }
+    }
+
+    private fun douse(i: Int) {
+        lit[i] = false
+        kick[i] = 0f
+        halos[i].at(HIDDEN)
+        pools[i].at(HIDDEN)
+    }
+
+    fun isMarble(entity: Entity?): Boolean {
+        var e = entity
+        while (e != null) {
+            if (e == marble) return true
+            e = e.getParent()
+        }
+        return false
+    }
+
+    /** Where the floating note belongs, and the direction (degrees) it should face back from. */
+    fun guideSpot(state: MachineState): Pair<Vector3, Float>? {
+        val m = machine ?: return null
+        val i = state.guideBar
+        val bar = m.bars.getOrNull(i) ?: return vector(RoomComposer.point(RoomComposer.START, RoomComposer.RADIUS - 0.2f, m.release.y - 0.24f)) to RoomComposer.START
+        val down = state.sag.getOrNull(i) ?: 0f
+        val radius = hypot(bar.center.x, bar.center.z)
+        return vector(RoomComposer.point(bar.azimuth, radius - 0.2f, bar.center.y - down - 0.15f)) to bar.azimuth
+    }
+
     fun hide() {
         if (!built) return
-        running = false
+        calm()
         root.at(HIDDEN)
     }
 
@@ -197,6 +247,7 @@ class RoomScene(private val chimes: Chimes) {
             val home = vector(m.bars[i].center)
             bars[i].at(home + Vector3(0f, -down, 0f))
             ghosts[i].at(if (sag[i] > 0f) home else HIDDEN)
+            if (sag[i] > 0f) douse(i)
         }
     }
 
@@ -213,19 +264,22 @@ class RoomScene(private val chimes: Chimes) {
         running = true
         nextBar = 0
         missedAt = -1
+        finale = -1f
         history.clear()
-        for (i in lit.indices) {
-            lit[i] = false
-            kick[i] = 0f
-            halos[i].at(HIDDEN)
-            pools[i].at(HIDDEN)
-        }
+        for (i in lit.indices) douse(i)
     }
 
     fun tick(dt: Float, state: MachineState) {
         val m = machine ?: return
         if (!built) return
         time += dt
+        if (running && !state.playing) calm()
+        if (finale >= 0f) {
+            finale += dt
+            // The whole circle flashes once more, bar after bar.
+            while (finaleBar < bars.size && finale >= 0.35f + finaleBar * 0.07f) kick[finaleBar++] = 1f
+            if (finaleBar >= bars.size) finale = -1f
+        }
         if (running) {
             runTime += dt
             if (runTime >= 0f) {
@@ -254,6 +308,10 @@ class RoomScene(private val chimes: Chimes) {
                 val over = if (missedAt >= 0) point.y < 0.06f else runTime >= m.duration + 0.25f
                 if (over) {
                     running = false
+                    if (missedAt < 0) {
+                        finale = 0f
+                        finaleBar = 0
+                    }
                     state.finished(missedAt)
                     trail.forEach { it.at(HIDDEN) }
                 }
