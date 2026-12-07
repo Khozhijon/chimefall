@@ -55,7 +55,7 @@ Lead developer: Khozhijon. I led the project from idea to submission and directe
 
 ## About the demo video
 
-Real footage of this app on the PICO Emulator. On a fanless laptop the emulator renders few frames per second, so footage was captured in slow motion (`adb shell setprop debug.chime.timescale 0.25` slows the marble and the physics clock) and is shown at normal speed. The emulator recording has no sound, so the chime sound track was rebuilt from the app's own log of which note it played and when, using the app's own note files and placed left or right by where each bar hung relative to the view. Dragging a bar by hand is shown at the speed it happened. Narration is a synthesized voice.
+Real footage of this app on the PICO Emulator. On a fanless laptop the emulator renders few frames per second, so footage was captured in slow motion (`adb shell setprop debug.chime.timescale 0.25` slows the marble and the physics clock) and is shown at normal speed. The emulator recording has no sound, so the chime sound track was rebuilt from the app's own log of which note it played and when, using the app's own note files and placed left or right by where each bar hung relative to the view. Dragging a bar is shown at the speed it happened (mouse in the emulator); that one shot was recorded on the build before the last one, where dragging works the same way. The terminal screen shows real commands and output from the build session, laid out for reading. Narration is a synthesized voice.
 
 ## Licence
 
