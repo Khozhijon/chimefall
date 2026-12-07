@@ -3,6 +3,7 @@ package com.khozhijon.chimefall
 import com.khozhijon.chimefall.model.Composer
 import com.khozhijon.chimefall.model.Levels
 import com.khozhijon.chimefall.model.Note
+import com.khozhijon.chimefall.model.RoomComposer
 import com.khozhijon.chimefall.model.Studio
 import com.khozhijon.chimefall.model.Tune
 import com.khozhijon.chimefall.model.Tunes
@@ -38,5 +39,14 @@ class StudioTest {
             assertTrue(slips.values.all { it in 0.2f..0.34f })
             assertEquals(slips, Levels.roomSlips(bars, level.slipped, level.seed))
         }
+    }
+
+    @Test
+    fun theSideOfABarIsSaidFromTheWayThePlayerFirstFaces() {
+        assertEquals("ahead", RoomComposer.side(-28f))
+        assertEquals("to your right", RoomComposer.side(90f))
+        assertEquals("behind you", RoomComposer.side(180f))
+        assertEquals("to your left", RoomComposer.side(270f))
+        assertEquals("ahead", RoomComposer.side(340f))
     }
 }

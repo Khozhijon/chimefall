@@ -121,6 +121,16 @@ class MachineState(context: Context, machines: List<Machine>) {
     val guideBar: Int
         get() = if (inRoom) sag.indices.firstOrNull { !roomHome(it) } ?: -1 else -1
 
+    /** Where the loose bars are, for example "ahead, behind you"; empty when all are home. */
+    val whereLoose: String
+        get() {
+            val tune = if (roomLoose > 0) machine.tune else return ""
+            val hung = hung?.takeIf { it.tune == tune } ?: RoomComposer.build(tune).also { hung = it }
+            return sag.indices.filter { !roomHome(it) }.mapNotNull { hung.bars.getOrNull(it) }.map { RoomComposer.side(it.azimuth) }.distinct().joinToString(", ")
+        }
+
+    private var hung: RoomMachine? = null
+
     /** The floating note in the room: what to do next, or null while the marble flies. */
     val guide: String?
         get() =

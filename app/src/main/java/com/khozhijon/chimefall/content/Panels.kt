@@ -180,6 +180,8 @@ private fun Around(state: MachineState) {
     }
 }
 
+private fun count(n: Int, noun: String) = "$n $noun" + if (n == 1) "" else "s"
+
 @Composable
 private fun Puzzle(state: MachineState) {
     @Suppress("UNUSED_VARIABLE") val v = state.progressVersion
@@ -191,7 +193,7 @@ private fun Puzzle(state: MachineState) {
         }
     }
     val level = Levels.all[state.level]
-    Text("Level ${state.level + 1}: ${level.name}  ·  ${state.machine.tune.title}  ·  ${state.roomLoose} bars to fix  ·  ${state.drops} test drops", color = Muted, fontSize = 18.sp)
+    Text("Level ${state.level + 1}: ${level.name}  ·  ${state.machine.tune.title}  ·  ${count(state.roomLoose, "bar")} to fix${if (state.roomLoose > 0) ": " + state.whereLoose else ""}  ·  ${count(state.drops, "test drop")}", color = Muted, fontSize = 18.sp)
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }

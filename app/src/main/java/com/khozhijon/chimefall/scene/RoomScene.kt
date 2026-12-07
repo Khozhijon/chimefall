@@ -62,7 +62,7 @@ class RoomScene(private val chimes: Chimes) {
     private var running = false
     private var nextBar = 0
     private var built = false
-    /** Seconds since a full run ended, while the circle lights up again; negative when idle. */
+    /** Seconds since a full run ended, while the circle rings round again; negative when idle. */
     private var finale = -1f
     private var finaleBar = 0
 
@@ -276,8 +276,8 @@ class RoomScene(private val chimes: Chimes) {
         if (running && !state.playing) calm()
         if (finale >= 0f) {
             finale += dt
-            // The whole circle flashes once more, bar after bar.
-            while (finaleBar < bars.size && finale >= 0.35f + finaleBar * 0.07f) kick[finaleBar++] = 1f
+            // The whole circle rings once more, bar after bar, so the sound sweeps round the player.
+            while (finaleBar < bars.size && finale >= 0.5f + finaleBar * 0.12f) ring(finaleBar++, 0.45f)
             if (finaleBar >= bars.size) finale = -1f
         }
         if (running) {

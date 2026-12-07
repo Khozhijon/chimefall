@@ -4,9 +4,9 @@ Chimefall is a spatial app for PICO OS 6. Choose a tune, or write your own, and 
 
 ## What you can do
 
-- **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble (tap it, or press the button). A floating note in the room says what to do next. **Knock bars loose** slides three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
+- **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble (tap it, or press the button). A floating note in the room says what to do next, and after a full run the circle rings round once more. **Knock bars loose** slides three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
 - **Board.** The same tune as a machine on a walnut board in front of you, to see the whole contraption at once; **Pour marbles** adds loose ones.
-- **Puzzle.** Six levels in the same circle, with more bars slipped each time. Find them all round you, drag each back to its golden outline (or spend a hint), then drop the marble to test. Fewer test drops earn more stars.
+- **Puzzle.** Six levels in the same circle, with more bars slipped each time. The panel says which way to look (ahead, to a side, behind you); drag each back to its golden outline (or spend a hint), then drop the marble to test. Fewer test drops earn more stars.
 - **Compose.** Tap notes on a small keyboard, hold notes longer, press **Build my machine**. Your tune's machine appears around you and is saved.
 - **Free build.** Add bars of any note, drag, turn and remove them, then pour loose marbles into your own contraption. They run on the PICO Spatial SDK physics engine, so every pour makes new music. Your layout is saved.
 
