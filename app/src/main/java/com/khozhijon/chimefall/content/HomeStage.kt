@@ -109,15 +109,22 @@ fun HomeStage() {
     LaunchedEffect(state, sceneReady) {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
-        snapshotFlow { (s.mode == Mode.AROUND) to s.index }.collect { (around, _) ->
+        snapshotFlow { (s.mode == Mode.AROUND) to s.machine.tune }.collect { (around, tune) ->
             if (around) {
                 scene.root.at(Vector3(0f, -50f, 0f))
-                room.show(RoomComposer.build(s.machine.tune))
+                room.show(withContext(Dispatchers.Default) { RoomComposer.build(tune) })
+                room.apply(s)
             } else {
                 room.hide()
                 scene.root.at(Vector3(0f, MachineScene.LIFT, 0f))
             }
         }
+    }
+
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { s.roomVersion }.collect { room.apply(s) }
     }
 
     LaunchedEffect(state, sceneReady) {
@@ -182,10 +189,21 @@ fun HomeStage() {
                     detectSpatialDragGesture(
                         context,
                         targetedToEntity = TargetEntity.any(),
-                        onDragEnd = { end -> state?.release(scene.indexOf(end.targetEntity)) },
+                        onDragEnd = { end ->
+                            val s = state ?: return@detectSpatialDragGesture
+                            if (s.mode == Mode.AROUND) s.settle(room.indexOf(end.targetEntity)) else s.release(scene.indexOf(end.targetEntity))
+                        },
                     ) { drag ->
                         val s = state ?: return@detectSpatialDragGesture
-                        if (s.mode == Mode.COMPOSE || s.mode == Mode.AROUND) return@detectSpatialDragGesture
+                        if (s.mode == Mode.COMPOSE) return@detectSpatialDragGesture
+                        if (s.mode == Mode.AROUND) {
+                            val bar = room.indexOf(drag.targetEntity)
+                            if (bar >= 0) {
+                                val down = with(density) { converter.dpToLength(drag.dragAmount.y.toDp(), LengthUnit.Meters) }
+                                s.lift(bar, -down)
+                            }
+                            return@detectSpatialDragGesture
+                        }
                         val i = scene.indexOf(drag.targetEntity)
                         if (i < 0) return@detectSpatialDragGesture
                         val dx = with(density) { converter.dpToLength(drag.dragAmount.x.toDp(), LengthUnit.Meters) }

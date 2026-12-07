@@ -113,7 +113,7 @@ fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(Mode.LISTEN to "Listen", Mode.PUZZLE to "Puzzle", Mode.COMPOSE to "Compose", Mode.BUILD to "Free build", Mode.AROUND to "Around you").forEach { (mode, label) ->
+            listOf(Mode.AROUND to "Around you", Mode.LISTEN to "Board", Mode.PUZZLE to "Puzzle", Mode.COMPOSE to "Compose", Mode.BUILD to "Free build").forEach { (mode, label) ->
                 Key(label, selected = state.mode == mode) { state.switchTo(mode) }
             }
         }
@@ -165,6 +165,9 @@ private fun Around(state: MachineState) {
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
+        @Suppress("UNUSED_VARIABLE") val moved = state.roomVersion
+        Key("Knock bars loose", enabled = !state.playing) { state.knockLoose() }
+        if (state.roomLoose > 0) Key("Put them back", enabled = !state.playing) { state.putBack() }
     }
 }
 

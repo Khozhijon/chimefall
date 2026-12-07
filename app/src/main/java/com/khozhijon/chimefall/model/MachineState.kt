@@ -15,7 +15,7 @@ class MachineState(context: Context, machines: List<Machine>) {
     private val prefs = context.getSharedPreferences("chimefall", Context.MODE_PRIVATE)
     private val library = mutableStateListOf<Machine>().apply { addAll(machines) }
 
-    var mode by mutableStateOf(Mode.LISTEN)
+    var mode by mutableStateOf(Mode.AROUND)
         private set
 
     var index by mutableIntStateOf(0)
@@ -96,10 +96,58 @@ class MachineState(context: Context, machines: List<Machine>) {
 
     private fun byId(id: String) = library.first { it.tune.id == id }
 
+    /** AROUND: how far each bar has slid down its stand, in metres; empty slots are home. */
+    val sag = mutableStateListOf<Float>()
+
+    var roomVersion by mutableIntStateOf(0)
+        private set
+
     init {
         draft.addAll(Codec.notes(prefs.getString("draft", null)) ?: emptyList())
-        showTune()
-        message = "Pick a tune and drop the marble."
+        board(emptyList(), emptyList())
+        resetRoom()
+        message = AROUND_HELLO
+    }
+
+    fun roomHome(i: Int): Boolean = (sag.getOrNull(i) ?: 0f) < ROOM_SNAP
+
+    val roomLoose: Int
+        get() = sag.indices.count { !roomHome(it) }
+
+    private fun resetRoom() {
+        sag.clear()
+        repeat(machine.bars.size) { sag.add(0f) }
+        roomVersion++
+    }
+
+    /** Slide three bars down their stands; the first is the one straight ahead. */
+    fun knockLoose() {
+        if (mode != Mode.AROUND || playing) return
+        resetRoom()
+        for (i in listOf(2, sag.size / 2, sag.size - 3).distinct()) if (i in sag.indices) sag[i] = ROOM_SLIP
+        roomVersion++
+        message = "$roomLoose bars slid down. Pull each one up to its golden outline."
+    }
+
+    fun putBack() {
+        if (mode != Mode.AROUND) return
+        resetRoom()
+        message = "All bars home."
+    }
+
+    /** Drag bar [i] up (positive) or down its stand. */
+    fun lift(i: Int, up: Float) {
+        if (mode != Mode.AROUND || i !in sag.indices || sag[i] == 0f) return
+        sag[i] = (sag[i] - up).coerceIn(0.001f, ROOM_SLIP)
+        roomVersion++
+    }
+
+    /** Let go close to the outline: the bar clicks home. */
+    fun settle(i: Int) {
+        if (mode != Mode.AROUND || i !in sag.indices || sag[i] == 0f || sag[i] >= ROOM_SNAP) return
+        sag[i] = 0f
+        roomVersion++
+        message = if (roomLoose == 0) "Repaired. Drop the marble to hear it whole." else "Click! $roomLoose to go."
     }
 
     /** True when the marble can be dropped: the board holds a composed machine. */
@@ -146,7 +194,8 @@ class MachineState(context: Context, machines: List<Machine>) {
             }
             Mode.AROUND -> {
                 board(emptyList(), emptyList())
-                message = "You are in the middle. Drop the marble and follow it round."
+                resetRoom()
+                message = AROUND_HELLO
             }
             Mode.BUILD -> {
                 board(Codec.bars(prefs.getString("build", null)), emptyList())
@@ -160,7 +209,12 @@ class MachineState(context: Context, machines: List<Machine>) {
     fun choose(i: Int) {
         if ((mode != Mode.LISTEN && mode != Mode.AROUND) || i !in library.indices) return
         index = i
-        if (mode == Mode.AROUND) board(emptyList(), emptyList()) else showTune()
+        if (mode == Mode.AROUND) {
+            board(emptyList(), emptyList())
+            resetRoom()
+        } else {
+            showTune()
+        }
         message = "Built the machine for ${machine.tune.title}."
     }
 
@@ -338,9 +392,10 @@ class MachineState(context: Context, machines: List<Machine>) {
         val at = library.indexOfFirst { it.tune.id == MY_ID }
         if (at >= 0) library[at] = result else library.add(result)
         prefs.edit().putString("mine", Codec.notes(result.tune.notes)).apply()
-        mode = Mode.LISTEN
+        mode = Mode.AROUND
         index = library.indexOfFirst { it.tune.id == MY_ID }
-        showTune()
+        board(emptyList(), emptyList())
+        resetRoom()
         message = "Your machine is built. Drop the marble to hear your tune."
     }
 
@@ -404,6 +459,11 @@ class MachineState(context: Context, machines: List<Machine>) {
     private fun saveBuild() = prefs.edit().putString("build", Codec.bars(bars)).apply()
 
     companion object {
+        /** AROUND: how far a knocked bar slides, and how close counts as home. */
+        const val ROOM_SLIP = 0.34f
+        const val ROOM_SNAP = 0.07f
+        private const val AROUND_HELLO = "1. Drop the marble  2. Turn and follow it round you  3. Knock bars loose and pull them back"
+
         const val SNAP = 0.06f
         const val MIN_NOTES = 4
         const val MY_ID = "mine"

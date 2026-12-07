@@ -57,9 +57,9 @@ object RoomComposer {
     const val TOP = 1.98f
     const val BOTTOM = 0.84f
     const val START = -48f
-    const val MARBLE = 0.04f
-    const val THICK = 0.032f
-    const val WIDTH = 0.11f
+    const val MARBLE = 0.056f
+    const val THICK = 0.042f
+    const val WIDTH = 0.14f
     private const val DROP = 0.42f
     private const val LAST = 0.55f
     private val depths = listOf(0f, 0.2f, -0.14f, 0.12f, -0.2f, 0.07f, -0.07f)
@@ -124,7 +124,7 @@ object RoomComposer {
                 if (normal.y < 0.35f && range.endInclusive < 50f) continue
                 val degree = tune.notes[i].degree
                 val next = RoomFlight(hit, after, incoming.startTime + incoming.duration, choice.seconds)
-                bars.add(RoomBar(hit - normal * (MARBLE + THICK / 2f), normal, azimuth, Composer.barLength(degree) * 1.45f, degree))
+                bars.add(RoomBar(hit - normal * (MARBLE + THICK / 2f), normal, azimuth, Composer.barLength(degree) * 1.75f, degree))
                 flights.add(next)
                 if (i == n - 1 || place(i + 1, choice.to, choice.azimuth, next)) return true
                 bars.removeAt(bars.lastIndex)
