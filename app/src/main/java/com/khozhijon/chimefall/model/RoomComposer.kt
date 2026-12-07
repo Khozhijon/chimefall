@@ -64,17 +64,6 @@ object RoomComposer {
     private const val LAST = 0.55f
     private val depths = listOf(0f, 0.2f, -0.14f, 0.12f, -0.2f, 0.07f, -0.07f)
 
-    /** Which way to look for something hung at [azimuth], said from the way the player first faces. */
-    fun side(azimuth: Float): String {
-        val a = ((azimuth % 360f) + 540f) % 360f - 180f
-        return when {
-            kotlin.math.abs(a) <= 55f -> "ahead"
-            kotlin.math.abs(a) >= 135f -> "behind you"
-            a > 0f -> "to your right"
-            else -> "to your left"
-        }
-    }
-
     fun point(azimuth: Float, radius: Float, y: Float): P3 {
         val a = Math.toRadians(azimuth.toDouble())
         return P3((radius * sin(a)).toFloat(), y, (-radius * cos(a)).toFloat())

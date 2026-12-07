@@ -34,23 +34,51 @@ class ModesTest {
     }
 
     @Test
-    fun everyLevelSlipsTheRightNumberOfBarsAndKeepsThemOnTheBoard() {
-        Levels.all.forEach { level ->
-            val home = Composer.build(Tunes.byId(level.tuneId)).bars
-            val moved = Levels.scramble(home, level.slipped, level.seed)
-            val away = home.indices.count { (moved[it] - home[it].center).length > 0.1f }
-            assertEquals(level.name, level.slipped, away)
-            assertTrue(moved.all { kotlin.math.abs(it.x) <= 0.85f && it.y in 0.6f..2.2f })
-            assertEquals(moved, Levels.scramble(home, level.slipped, level.seed))
+    fun everyLevelTradesAudibleNotesBetweenTheRightNumberOfBars() {
+        Levels.all.forEachIndexed { n, level ->
+            val home = Tunes.byId(level.tuneId).notes.map { it.degree }
+            val pairs = Levels.swaps(home, level.swaps, level.seed, near = n == 0)
+            assertEquals(level.name, level.swaps, pairs.size)
+            assertEquals("no bar trades twice", level.swaps * 2, pairs.flatMap { listOf(it.first, it.second) }.distinct().size)
+            assertTrue(pairs.all { (a, b) -> kotlin.math.abs(home[a] - home[b]) >= 2 })
+            assertEquals(pairs, Levels.swaps(home, level.swaps, level.seed, near = n == 0))
+            if (n == 0) assertTrue("one wrong bar is in front", pairs.first().first in 1..2)
         }
     }
 
     @Test
-    fun starsRewardFixingBeforeTesting() {
+    fun hintsAlwaysLeadBackToTheSong() {
+        val random = Random(9)
+        repeat(300) {
+            val home = List(12) { random.nextInt(0, 8) }
+            val now = home.shuffled(random).toMutableList()
+            var steps = 0
+            while (true) {
+                val (a, b) = Levels.fix(now, home) ?: break
+                val wrong = now.indices.count { now[it] != home[it] }
+                now[a] = now[b].also { now[b] = now[a] }
+                assertTrue(now.indices.count { now[it] != home[it] } < wrong)
+                assertTrue(++steps <= 12)
+            }
+            assertEquals(home, now)
+        }
+    }
+
+    @Test
+    fun theBoardScrambleMovesBarsAndKeepsThemOnIt() {
+        val home = Composer.build(Tunes.byId("twinkle")).bars
+        val moved = Levels.scramble(home, 3, 5)
+        assertEquals(3, home.indices.count { (moved[it] - home[it].center).length > 0.1f })
+        assertTrue(moved.all { kotlin.math.abs(it.x) <= 0.85f && it.y in 0.6f..2.2f })
+        assertEquals(moved, Levels.scramble(home, 3, 5))
+    }
+
+    @Test
+    fun starsRewardListeningOverGuessing() {
         assertEquals(3, Levels.stars(1))
-        assertEquals(2, Levels.stars(2))
-        assertEquals(1, Levels.stars(3))
-        assertEquals(1, Levels.stars(9))
+        assertEquals(3, Levels.stars(2))
+        assertEquals(2, Levels.stars(4))
+        assertEquals(1, Levels.stars(5))
     }
 
     @Test

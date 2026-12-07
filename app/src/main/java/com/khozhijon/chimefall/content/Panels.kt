@@ -60,9 +60,9 @@ private fun Key(label: String, primary: Boolean = false, selected: Boolean = fal
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .spatialHoverEffect()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (small) 18.dp else 26.dp, vertical = if (small) 9.dp else 13.dp)
+            .padding(horizontal = if (small) 18.dp else 23.dp, vertical = if (small) 9.dp else 13.dp)
     ) {
-        Text(label, color = if (primary) Night else Ink, fontSize = if (small) 19.sp else 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (primary) Night else Ink, fontSize = if (small) 21.sp else 23.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -97,7 +97,7 @@ private fun Keyboard(selected: Int = -1, onKey: (Int) -> Unit) {
 fun GuideNote(state: MachineState?) {
     val shape = RoundedCornerShape(30.dp)
     Box(Modifier.width(360.dp).clip(shape).background(PanelBrush).border(3.dp, Gold, shape).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-        Text(state?.guide ?: " ", color = Gold, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text(state?.guide ?: " ", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -111,7 +111,7 @@ fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Chimefall", color = Gold, fontSize = 58.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(16.dp))
-            Text("choose a tune: its marble machine builds itself around you", color = Muted, fontSize = 18.sp, modifier = Modifier.weight(1f).padding(top = 12.dp))
+            Text("choose a tune: its marble machine builds itself around you", color = Muted, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(top = 12.dp))
             if (state != null) {
                 @Suppress("UNUSED_VARIABLE") val v = state.progressVersion
                 Text("★ ${state.totalStars} / ${Levels.all.size * 3}", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -138,7 +138,7 @@ fun ControlPanel(state: MachineState?, onBuild: () -> Unit) {
 
 @Composable
 private fun Message(state: MachineState) {
-    Text(state.message, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+    Text(state.message, color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -151,7 +151,7 @@ private fun Listen(state: MachineState) {
             }
         }
     }
-    Text("${state.machine.tune.credit}  ·  ${state.machine.bars.size} bars  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 17.sp)
+    Text("${state.machine.tune.credit}  ·  ${state.machine.bars.size} bars  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 20.sp)
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
@@ -170,7 +170,7 @@ private fun Around(state: MachineState) {
             }
         }
     }
-    Text("${state.machine.tune.credit}  ·  ${state.machine.tune.notes.size} bars around you  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 17.sp)
+    Text("${state.machine.tune.credit}  ·  ${state.machine.tune.notes.size} bars around you  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 20.sp)
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
@@ -193,12 +193,13 @@ private fun Puzzle(state: MachineState) {
         }
     }
     val level = Levels.all[state.level]
-    Text("Level ${state.level + 1}: ${level.name}  ·  ${state.machine.tune.title}  ·  ${count(state.roomLoose, "bar")} to fix${if (state.roomLoose > 0) ": " + state.whereLoose else ""}  ·  ${count(state.drops, "test drop")}", color = Muted, fontSize = 18.sp)
+    Text("Level ${state.level + 1}: ${level.name}  ·  ${state.machine.tune.title}  ·  by ear: ${count(level.swaps, "pair")} traded  ·  ${count(state.drops, "drop")}", color = Muted, fontSize = 20.sp)
     Message(state)
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
-        Key("Hint", enabled = !state.playing && state.roomLoose > 0) { state.hint() }
-        Key("Restart level") { state.startLevel(state.level) }
+        Key("Hear the song", enabled = !state.playing) { state.hearSong() }
+        Key("Hint", enabled = !state.playing && !state.solved) { state.hint() }
+        Key("Restart") { state.startLevel(state.level) }
         if (state.solved && state.level < Levels.all.lastIndex) Key("Next level", primary = true) { state.startLevel(state.level + 1) }
     }
 }

@@ -42,6 +42,7 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -117,7 +118,8 @@ fun HomeStage() {
         snapshotFlow { Triple(s.inRoom, s.mode, s.machine.tune) }.collect { (inRoom, _, tune) ->
             if (inRoom) {
                 scene.root.at(Vector3(0f, -50f, 0f))
-                room.show(withContext(Dispatchers.Default) { RoomComposer.build(tune) })
+                val hung = withContext(Dispatchers.Default) { RoomComposer.build(tune) }
+                room.show(hung)
                 room.apply(s)
                 roomShown++
             } else {
@@ -131,6 +133,18 @@ fun HomeStage() {
         val s = state ?: return@LaunchedEffect
         if (!sceneReady) return@LaunchedEffect
         snapshotFlow { s.roomVersion }.collect { room.apply(s) }
+    }
+
+    // By ear: sound a trade, or the song as it should be.
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { s.trades }.drop(1).collect { room.traded(s.lastTrade.first, s.lastTrade.second) }
+    }
+    LaunchedEffect(state, sceneReady) {
+        val s = state ?: return@LaunchedEffect
+        if (!sceneReady) return@LaunchedEffect
+        snapshotFlow { s.songs }.drop(1).collect { room.hum() }
     }
 
     // Move the floating note to whatever needs doing next.
@@ -198,7 +212,7 @@ fun HomeStage() {
                         val s = state ?: return@detectSpatialTapGesture
                         if (s.inRoom) {
                             val n = room.indexOf(tap.targetEntity)
-                            if (room.isMarble(tap.targetEntity)) s.play() else if (n >= 0) room.ring(n, 0.8f)
+                            if (room.isMarble(tap.targetEntity)) s.play() else if (n >= 0 && s.tapBar(n)) room.ring(n, 0.8f)
                         } else {
                             val i = scene.indexOf(tap.targetEntity)
                             if (i >= 0) scene.tap(s, i)
@@ -245,7 +259,7 @@ fun HomeStage() {
             chimes.attach(speakers)
             content.subscribe(CollisionEvents.Enter::class.java) { event -> state?.let { scene.contact(it, event.entityA, event.entityB) } }
             attachments.entity(PANEL)?.let { panel ->
-                panel.at(Vector3(0f, 1.07f, -1.2f)).rotated(EulerAngles(-24f, 0f, 0f))
+                panel.at(Vector3(0f, 1.11f, -1.2f)).rotated(EulerAngles(-24f, 0f, 0f))
                 panel.components[TransformComponent::class.java]?.scaleVector = Vector3(0.74f, 0.74f, 0.74f)
                 content.addEntity(panel)
             }

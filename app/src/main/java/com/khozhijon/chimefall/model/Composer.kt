@@ -221,12 +221,12 @@ object Tunes {
                 n(2, 1, 0, 1, 2, 2) + Note(2, 1.6f) + n(1, 1) + Note(1, 1.6f) + n(2, 4) + Note(4, 1.6f),
             ),
             Tune(
-                "jacques", "Frère Jacques", "Traditional, public domain", 0.44f,
-                n(0, 1, 2, 0, 0, 1, 2, 0, 2, 3) + Note(4, 1.7f) + n(2, 3) + Note(4, 1.7f),
+                "lullaby", "Lullaby", "Johannes Brahms, 1868, public domain", 0.46f,
+                n(2, 2) + Note(4, 1.7f) + n(2, 2) + Note(4, 1.7f) + n(2, 4, 7) + Note(6, 1.5f) + n(5, 5) + Note(4, 1.7f),
             ),
             Tune(
-                "jingle", "Jingle Bells", "James Pierpont, 1857, public domain", 0.4f,
-                n(2, 2) + Note(2, 1.8f) + n(2, 2) + Note(2, 1.8f) + n(2, 4) + Note(0, 1.3f) + Note(1, 0.7f) + Note(2, 2f),
+                "canon", "Canon", "Johann Pachelbel, public domain", 0.46f,
+                n(9, 8, 7, 6, 5, 4, 5, 6, 7, 6, 5, 4, 3, 2, 3) + Note(1, 1.7f),
             ),
             Tune(
                 "rain", "Rain on the Roof", "Written for Chimefall", 0.42f,

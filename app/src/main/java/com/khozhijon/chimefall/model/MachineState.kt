@@ -102,6 +102,35 @@ class MachineState(context: Context, machines: List<Machine>) {
     var roomVersion by mutableIntStateOf(0)
         private set
 
+    /** The note each bar in the room sounds now; a level by ear starts with some of them traded. */
+    val voices = mutableStateListOf<Int>()
+
+    /** PUZZLE: the bar last tapped, and the bar picked up to be traded; -1 for none. */
+    var touched by mutableIntStateOf(-1)
+        private set
+
+    var picked by mutableIntStateOf(-1)
+        private set
+
+    /** Bumped when two bars trade notes, so the scene sounds them both. */
+    var trades by mutableIntStateOf(0)
+        private set
+
+    var lastTrade = 0 to 0
+        private set
+
+    /** Bumped when the player asks to hear the song as it should be. */
+    var songs by mutableIntStateOf(0)
+        private set
+
+    /** The bars keep their colours to themselves until the song is right. */
+    val hidden: Boolean
+        get() = mode == Mode.PUZZLE && !solved
+
+    /** How many bars sound a wrong note. */
+    val wrong: Int
+        get() = voices.indices.count { voices[it] != machine.tune.notes.getOrNull(it)?.degree }
+
     /** A full run just reached the bowl. */
     var completed by mutableStateOf(false)
         private set
@@ -119,25 +148,27 @@ class MachineState(context: Context, machines: List<Machine>) {
 
     /** The bar the floating note points at, or -1 for the marble. */
     val guideBar: Int
-        get() = if (inRoom) sag.indices.firstOrNull { !roomHome(it) } ?: -1 else -1
-
-    /** Where the loose bars are, for example "ahead, behind you"; empty when all are home. */
-    val whereLoose: String
-        get() {
-            val tune = if (roomLoose > 0) machine.tune else return ""
-            val hung = hung?.takeIf { it.tune == tune } ?: RoomComposer.build(tune).also { hung = it }
-            return sag.indices.filter { !roomHome(it) }.mapNotNull { hung.bars.getOrNull(it) }.map { RoomComposer.side(it.azimuth) }.distinct().joinToString(", ")
-        }
-
-    private var hung: RoomMachine? = null
+        get() =
+            when {
+                mode == Mode.PUZZLE -> if (solved) -1 else if (picked >= 0) picked else touched
+                mode == Mode.AROUND -> sag.indices.firstOrNull { !roomHome(it) } ?: -1
+                else -> -1
+            }
 
     /** The floating note in the room: what to do next, or null while the marble flies. */
     val guide: String?
         get() =
             when {
                 !inRoom || playing -> null
+                mode == Mode.PUZZLE ->
+                    when {
+                        solved -> "Solved!"
+                        picked >= 0 -> "Now tap its partner"
+                        touched >= 0 -> "Tap again to pick up"
+                        drops == 0 -> "Tap the marble and listen"
+                        else -> "Tap a bar to hear it"
+                    }
                 roomLoose > 0 -> "Pull this bar up"
-                mode == Mode.PUZZLE && solved -> "Solved!"
                 completed -> "Full circle!"
                 else -> "Tap the marble to drop it"
             }
@@ -151,6 +182,10 @@ class MachineState(context: Context, machines: List<Machine>) {
         completed = false
         sag.clear()
         repeat(machine.tune.notes.size) { sag.add(0f) }
+        voices.clear()
+        voices.addAll(machine.tune.notes.map { it.degree })
+        touched = -1
+        picked = -1
         roomVersion++
     }
 
@@ -276,6 +311,9 @@ class MachineState(context: Context, machines: List<Machine>) {
         notesPlayed = 0
         playing = true
         if (mode == Mode.PUZZLE) drops++
+        touched = -1
+        picked = -1
+        roomVersion++
         run++
         message = "Listen: every bounce is a note."
     }
@@ -296,11 +334,16 @@ class MachineState(context: Context, machines: List<Machine>) {
             message = "The tune broke at bar ${missedAt + 1}. Put it back and drop again."
             return
         }
+        if (mode == Mode.PUZZLE && wrong > 0) {
+            message = "Not yet: $wrong bars still sound wrong. Which way did they come from?"
+            return
+        }
         completed = inRoom
         if (mode == Mode.PUZZLE) {
             solved = true
+            roomVersion++
             val stars = Levels.stars(drops)
-            if (stars > stars(level)) prefs.edit().putInt("stars_$level", stars).apply()
+            if (stars > stars(level)) prefs.edit().putInt("ear_$level", stars).apply()
             progressVersion++
             message = "Solved! " + "★".repeat(stars) + "☆".repeat(3 - stars)
         } else {
@@ -310,7 +353,7 @@ class MachineState(context: Context, machines: List<Machine>) {
 
     // ---- puzzle ----
 
-    fun stars(i: Int): Int = prefs.getInt("stars_$i", 0)
+    fun stars(i: Int): Int = prefs.getInt("ear_$i", 0)
 
     val totalStars: Int
         get() = Levels.all.indices.sumOf { stars(it) }
@@ -325,19 +368,68 @@ class MachineState(context: Context, machines: List<Machine>) {
         val l = Levels.all[i]
         board(emptyList(), emptyList())
         resetRoom()
-        Levels.roomSlips(sag.size, l.slipped, l.seed).forEach { (k, down) -> sag[k] = down }
-        roomVersion++
-        message = "${l.slipped} bars slid down round you. Pull each up to its golden outline, then drop the marble."
+        Levels.swaps(voices.toList(), l.swaps, l.seed, near = i == 0).forEach { (a, b) -> swap(a, b) }
+        message =
+            (if (l.swaps == 1) "Two bars have traded notes." else "${l.swaps} pairs of bars have traded notes.") +
+                " Drop the marble and turn to the wrong sound. Tap that bar twice, then tap its partner."
     }
 
-    /** PUZZLE: put one slipped bar back. It costs like a test drop. */
-    fun hint() {
-        if (mode != Mode.PUZZLE || playing) return
-        val i = sag.indices.firstOrNull { !roomHome(it) } ?: return
-        sag[i] = 0f
-        drops++
+    private fun swap(a: Int, b: Int) {
+        val note = voices[a]
+        voices[a] = voices[b]
+        voices[b] = note
         roomVersion++
-        message = if (roomLoose == 0) "All bars home. Drop the marble to hear it whole." else "One bar returned. $roomLoose to go."
+    }
+
+    private fun trade(a: Int, b: Int) {
+        swap(a, b)
+        touched = -1
+        picked = -1
+        lastTrade = a to b
+        trades++
+    }
+
+    /**
+     * A tap on a bar in the room. By ear: one tap sounds it, a second tap picks it up, and a tap on
+     * another bar then trades their notes. Returns false when the trade itself will make the sound.
+     */
+    fun tapBar(i: Int): Boolean {
+        if (mode != Mode.PUZZLE || playing || solved || i !in voices.indices) return true
+        when {
+            picked == i -> {
+                picked = -1
+                touched = -1
+                message = "Put back."
+            }
+            picked >= 0 -> {
+                trade(picked, i)
+                message = "Traded. Drop the marble to check."
+                return false
+            }
+            touched == i -> {
+                picked = i
+                message = "Picked up. Now tap the bar that has its note."
+            }
+            else -> touched = i
+        }
+        roomVersion++
+        return true
+    }
+
+    /** PUZZLE: hear the song as it should sound, from the front. */
+    fun hearSong() {
+        if (mode != Mode.PUZZLE || playing) return
+        songs++
+        message = "This is how it should sound."
+    }
+
+    /** PUZZLE: trade one wrong bar home. It costs like a test drop. */
+    fun hint() {
+        if (mode != Mode.PUZZLE || playing || solved) return
+        val (a, b) = Levels.fix(voices.toList(), machine.tune.notes.map { it.degree }) ?: return
+        trade(a, b)
+        drops++
+        message = if (wrong == 0) "All notes home. Drop the marble to hear it whole." else "One trade made. Listen for the rest."
     }
 
     // ---- moving bars (all modes with bars) ----
@@ -504,7 +596,7 @@ class MachineState(context: Context, machines: List<Machine>) {
         /** AROUND: how far a knocked bar slides, and how close counts as home. */
         const val ROOM_SLIP = 0.34f
         const val ROOM_SNAP = 0.07f
-        private const val AROUND_HELLO = "1. Tap the marble  2. Turn and follow it round you  3. Knock bars loose and pull them back"
+        private const val AROUND_HELLO = "Tap the marble, then turn with it. Puzzle: find the wrong notes by ear."
 
         const val SNAP = 0.06f
         const val MIN_NOTES = 4

@@ -1,34 +1,53 @@
 package com.khozhijon.chimefall.model
 
+import kotlin.math.abs
 import kotlin.random.Random
 
-/** A puzzle level: which tune's machine, how many bars have slipped, and a fixed seed. */
-data class Level(val tuneId: String, val slipped: Int, val seed: Int, val name: String)
+/** A level solved by ear: which tune, how many pairs of bars have traded notes, and a fixed seed. */
+data class Level(val tuneId: String, val swaps: Int, val seed: Int, val name: String)
 
 object Levels {
     val all =
         listOf(
-            Level("mary", 2, 11, "First slip"),
-            Level("twinkle", 3, 23, "Night shift"),
-            Level("jacques", 4, 37, "Wake up"),
-            Level("joy", 5, 41, "Loose screws"),
-            Level("jingle", 6, 53, "Sleigh crash"),
-            Level("rain", 7, 67, "Storm damage"),
+            Level("mary", 1, 11, "One wrong turn"),
+            Level("twinkle", 1, 23, "Night shift"),
+            Level("joy", 2, 41, "Crossed wires"),
+            Level("lullaby", 2, 37, "Half asleep"),
+            Level("canon", 2, 53, "Out of order"),
+            Level("rain", 3, 67, "Storm damage"),
         )
 
     /**
-     * Which bars slid down their stands in the room, and how far in metres. The second bar, straight
-     * ahead of the player, is always one of them, so the puzzle shows itself. Same seed, same puzzle.
+     * Which pairs of bars trade their notes. The two notes of a pair are at least two steps apart,
+     * so an ear can tell them. [near] puts one bar of the first pair in front of the player, for the
+     * first level. Same seed, same puzzle.
      */
-    fun roomSlips(bars: Int, count: Int, seed: Int): Map<Int, Float> {
+    fun swaps(degrees: List<Int>, count: Int, seed: Int, near: Boolean = false): List<Pair<Int, Int>> {
         val random = Random(seed)
-        val ahead = 1.coerceAtMost(bars - 1)
-        val others = (0 until bars).filter { it != ahead }.shuffled(random)
-        return (listOf(ahead) + others).take(count.coerceAtMost(bars)).associateWith { 0.2f + random.nextFloat() * 0.14f }
+        val free = degrees.indices.toMutableList()
+        val out = mutableListOf<Pair<Int, Int>>()
+        repeat(count) { k ->
+            val pairs = free.flatMap { a -> free.filter { b -> b > a && abs(degrees[a] - degrees[b]) >= 2 }.map { a to it } }
+            val choice = if (k == 0 && near) pairs.filter { it.first in 1..2 }.ifEmpty { pairs } else pairs
+            if (choice.isEmpty()) return out
+            val pair = choice[random.nextInt(choice.size)]
+            out += pair
+            free.remove(pair.first)
+            free.remove(pair.second)
+        }
+        return out
     }
 
-    /** Three stars for fixing it before the first test drop, one fewer for each extra drop. */
-    fun stars(drops: Int): Int = (4 - drops).coerceIn(1, 3)
+    /** One trade that puts at least one wrong bar right, or null when [now] already sounds like [home]. */
+    fun fix(now: List<Int>, home: List<Int>): Pair<Int, Int>? {
+        val i = now.indices.firstOrNull { now[it] != home[it] } ?: return null
+        val wrong = now.indices.filter { it != i && now[it] == home[i] && home[it] != now[it] }
+        val j = wrong.firstOrNull { home[it] == now[i] } ?: wrong.first()
+        return i to j
+    }
+
+    /** Three stars for one drop to listen and one to check; fewer for guessing. */
+    fun stars(drops: Int): Int = if (drops <= 2) 3 else if (drops <= 4) 2 else 1
 
     /**
      * Knock [count] bars of [bars] out of place. Each moves clearly away from its spot, stays on the
