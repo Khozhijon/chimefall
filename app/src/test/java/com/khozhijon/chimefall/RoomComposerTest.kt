@@ -1,6 +1,10 @@
 package com.khozhijon.chimefall
 
+import com.khozhijon.chimefall.model.Composer
+import com.khozhijon.chimefall.model.MachineState
+import com.khozhijon.chimefall.model.Note
 import com.khozhijon.chimefall.model.RoomComposer
+import com.khozhijon.chimefall.model.Tune
 import com.khozhijon.chimefall.model.Tunes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,6 +30,20 @@ class RoomComposerTest {
             }
             val turned = m.bars.last().azimuth - m.bars.first().azimuth
             assertTrue("${tune.id} goes round: $turned", turned > 200f)
+        }
+    }
+
+    /** A player's own melody must never be able to break the room machine. */
+    @Test
+    fun anyTunePlayedOnTheKeysCanHangAroundTheListener() {
+        val random = java.util.Random(7)
+        repeat(400) { n ->
+            val length = MachineState.MIN_NOTES + random.nextInt(Composer.MAX_NOTES - MachineState.MIN_NOTES + 1)
+            val notes = List(length) { Note(random.nextInt(15), if (random.nextInt(5) == 0) 1.8f else 1f) }
+            val tune = Tune("random$n", "Random", "test", MachineState.MY_TEMPO, notes)
+            val m = RoomComposer.build(tune)
+            assertEquals(length, m.bars.size)
+            for (bar in m.bars) assertTrue("random$n height ${bar.center.y}", bar.center.y > 0.4f && bar.center.y < 2.3f)
         }
     }
 

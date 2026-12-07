@@ -1,28 +1,33 @@
-# Chimefall: a music machine that stands in your room
+# Chimefall: a song that flies all the way around you
 
-Chimefall is a spatial app for PICO OS 6. Choose a tune, or write your own, and the app **builds the marble machine that plays it**: one metal chime bar per note, each placed and tilted so that a single glass marble, falling and bouncing, strikes every bar exactly on the beat.
+Chimefall is a spatial app for PICO OS 6. Choose a tune, or write your own, and the app **builds the marble machine that plays it all around you**: one metal chime bar per note, hung in a circle round the listener, each placed and tilted so that a single glass marble, falling and bouncing from bar to bar, strikes every one exactly on the beat. Every note sounds from where it was struck, so the melody travels round your head and you turn to follow it.
 
 ## What you can do
 
-- **Listen.** Six bundled tunes (traditional or long out of copyright, plus one written for the app) and your own. Drop the marble and hear the machine play, each note coming from its bar.
-- **Puzzle.** Six levels in which bars have slipped. Drag each back to its golden outline (or spend a hint), then drop the marble to test. Fewer test drops earn more stars.
-- **Compose.** Tap notes on a small keyboard, hold notes longer, press **Build my machine**. A new machine appears for your tune and is saved.
+- **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble. **Knock bars loose** slides three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
+- **Board.** The same tune as a machine on a walnut board in front of you, to see the whole contraption at once; **Pour marbles** adds loose ones.
+- **Puzzle.** Six levels in which bars on the board have slipped. Drag each back to its golden outline (or spend a hint), then drop the marble to test. Fewer test drops earn more stars.
+- **Compose.** Tap notes on a small keyboard, hold notes longer, press **Build my machine**. Your tune's machine appears around you and is saved.
 - **Free build.** Add bars of any note, drag, turn and remove them, then pour loose marbles into your own contraption. They run on the PICO Spatial SDK physics engine, so every pour makes new music. Your layout is saved.
 
-## How the composer works
+## How the composers work
 
-`model/Composer.kt` is plain Kotlin and unit tested. The marble flies true ballistic arcs. For every note the composer searches for the next bar position such that the flight takes exactly the note's duration, the tilt that turns the incoming velocity into the outgoing one looks like a natural bounce, and neither the new bar nor the new arc touches anything already on the board. It backtracks when a choice leads to a dead end. Bundled machines are stored in `assets/machines.txt`; a test fails if that file no longer matches the composer's output. Tunes you write are composed on the device.
+Both are plain Kotlin and unit tested. The marble flies true ballistic arcs, and each note's length is the flight time to the next bar.
+
+- `model/RoomComposer.kt` hangs the bars in three dimensions: a bit further round the listener for each note, nearer or farther, higher or lower, spiralling down. The tilt is whatever turns the incoming velocity into the outgoing one; a search with backtracking keeps the bounces believable. A test builds 400 random player tunes.
+- `model/Composer.kt` fits the same idea onto the flat board, where neither a new bar nor a new arc may touch anything already there. Bundled board machines are stored in `assets/machines.txt`; a test fails if that file no longer matches the composer's output.
 
 The tuned marble follows the composed arcs exactly, so the music keeps time. Loose marbles are ordinary dynamic rigid bodies, and their notes come from `CollisionEvents`.
 
 ## Spatial design
 
-- **Stage container** (Mixed style): the cabinet stands in front of you at arm's reach with the panel below.
+- **Stage container** (Mixed style): the machine uses the space on every side of you, at standing height, with a small panel low in front.
 - **Spatial audio**: each of the 15 chime notes is played with `ObjectAudioComponent` from the bar that was struck. The notes are synthesized by `tools/make_notes.py`; no third-party audio.
-- **Hands on the machine**: bars carry `CollisionComponent`, `InteractableComponent` and `HoverEffectComponent`; tap one to sound it, pinch and drag to move it. Every drag action also has a button, and every key is a named accessible control.
-- **Physics**: a `PhysicsWorldComponent` with static colliders on the bars and invisible panes that keep marbles in the plane of the machine.
+- **Hands on the machine**: bars carry `CollisionComponent`, `InteractableComponent` and `HoverEffectComponent`; tap one to sound it, pinch and drag to move it. Around you, a slipped bar slides back up its stand and clicks home. Panel keys are named accessible controls.
+- **Physics** (board modes): a `PhysicsWorldComponent` with static colliders on the bars and invisible panes that keep marbles in the plane of the machine.
 - **Models**: the walnut cabinet, brass funnel and bowl are original models authored in Blender by `blender/make_machine.py` (every shape and texture generated by script, nothing downloaded) and loaded as GLB.
 - Fully offline: no network, no account, no runtime AI.
+- Not yet handled: the app does not scan the room, so a stand can pass through furniture. It has been run on the PICO Emulator, not yet on a headset.
 
 ## Build and run
 
@@ -37,11 +42,12 @@ pico-cli app launch com.khozhijon.chimefall
 
 ## Testing instructions (for judges)
 
-1. Install the APK from the latest GitHub release and open **Chimefall**.
-2. Press **Drop the marble** and listen. Try other tunes. **Pour marbles** drops loose ones; **Scramble** knocks three bars loose (emulator: hold the left mouse button on a bar and move it back to its golden outline).
-3. **Puzzle**: fix level 1 by dragging, or press **Hint**, then **Drop the marble**.
+1. Install the APK from the latest GitHub release and open **Chimefall**. It opens in **Around you**.
+2. Press **Drop the marble** and turn to follow it all the way round. Try other tunes.
+3. Press **Knock bars loose**. The bar straight ahead slides down: drag it up to its golden outline (emulator: hold the left mouse button on the bar and move up). Drop the marble again: it passes the repaired bar and breaks at the next loose one. **Put them back** repairs the rest.
 4. **Compose**: tap at least four notes, press **Build my machine**, then drop.
-5. **Free build**: **Add bar** a few times, drag or tilt them, then **Pour marbles**.
+5. **Puzzle**: fix level 1 by dragging, or press **Hint**, then **Drop the marble**.
+6. **Free build**: **Add bar** a few times, drag or tilt them, then **Pour marbles**.
 
 ## How it was built
 
@@ -49,7 +55,7 @@ Lead developer: Khozhijon. I led the project from idea to submission and directe
 
 ## About the demo video
 
-Real footage of this app on the PICO Emulator. On a fanless laptop the emulator renders few frames per second, so footage was captured in slow motion (`adb shell setprop debug.chime.timescale 0.25` slows the marble and the physics clock) and is shown at normal speed. The emulator recording has no sound, so the chime sound track was rebuilt from the app's own log of which note it played and when, using the app's own note files. Narration is a synthesized voice.
+Real footage of this app on the PICO Emulator. On a fanless laptop the emulator renders few frames per second, so footage was captured in slow motion (`adb shell setprop debug.chime.timescale 0.25` slows the marble and the physics clock) and is shown at normal speed. The emulator recording has no sound, so the chime sound track was rebuilt from the app's own log of which note it played and when, using the app's own note files and placed left or right by where each bar hung relative to the view. Dragging a bar by hand is shown at the speed it happened. Narration is a synthesized voice.
 
 ## Licence
 
