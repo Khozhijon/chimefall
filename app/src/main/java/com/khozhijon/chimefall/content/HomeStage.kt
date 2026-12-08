@@ -1,5 +1,6 @@
 package com.khozhijon.chimefall.content
 
+import kotlinx.coroutines.delay
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -187,16 +188,23 @@ fun HomeStage() {
         }
     }
 
+    // The tune keeps its own clock. Tied to the render loop it stumbled over the beat, and dragged,
+    // whenever the headset or the emulator dropped frames. Frames still say whether the stage is shown.
+    val frameAt = remember { longArrayOf(0L) }
     LaunchedEffect(Unit) {
-        var last = 0L
+        while (true) withFrameNanos { frameAt[0] = System.nanoTime() }
+    }
+    LaunchedEffect(Unit) {
+        var last = System.nanoTime()
         while (true) {
-            withFrameNanos { now ->
-                val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
-                last = now
-                state?.let {
-                    scene.tick(dt * timeScale, it)
-                    if (it.inRoom) room.tick(dt * timeScale, it)
-                }
+            delay(8)
+            val now = System.nanoTime()
+            val dt = ((now - last) / 1e9f).coerceAtMost(0.25f)
+            last = now
+            if (now - frameAt[0] > 1_000_000_000L) continue
+            state?.let {
+                scene.tick(dt * timeScale, it)
+                if (it.inRoom) room.tick(dt * timeScale, it)
             }
         }
     }

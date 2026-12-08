@@ -96,8 +96,8 @@ private fun Keyboard(selected: Int = -1, onKey: (Int) -> Unit) {
 @Composable
 fun GuideNote(state: MachineState?) {
     val shape = RoundedCornerShape(30.dp)
-    Box(Modifier.width(360.dp).clip(shape).background(PanelBrush).border(3.dp, Gold, shape).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-        Text(state?.guide ?: " ", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    Box(Modifier.width(360.dp).clip(shape).background(PanelBrush).border(3.dp, Gold, shape).padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+        Text(state?.guide ?: " ", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -151,7 +151,7 @@ private fun Listen(state: MachineState) {
             }
         }
     }
-    Text("${state.machine.tune.credit}  ·  ${state.machine.bars.size} bars  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 20.sp)
+    Text("${state.machine.tune.credit}  ·  ${state.machine.bars.size} bars  ·  ${played(state.notesPlayed)}", color = Muted, fontSize = 20.sp)
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
@@ -170,7 +170,7 @@ private fun Around(state: MachineState) {
             }
         }
     }
-    Text("${state.machine.tune.credit}  ·  ${state.machine.tune.notes.size} bars around you  ·  ${state.notesPlayed} notes played", color = Muted, fontSize = 20.sp)
+    Text("${state.machine.tune.credit}  ·  ${state.machine.tune.notes.size} bars around you  ·  ${played(state.notesPlayed)}", color = Muted, fontSize = 20.sp)
     Message(state)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Key("Drop the marble", primary = true, enabled = !state.playing) { state.play() }
@@ -249,3 +249,5 @@ private fun Build(state: MachineState) {
         Text("", textAlign = TextAlign.Center)
     }
 }
+
+private fun played(n: Int) = if (n == 1) "1 note played" else "$n notes played"

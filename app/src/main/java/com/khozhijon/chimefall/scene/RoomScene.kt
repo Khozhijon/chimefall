@@ -62,6 +62,7 @@ class RoomScene(private val chimes: Chimes) {
     private val marbleFace = Entity()
     private val trail = mutableListOf<Entity>()
     private val history = ArrayDeque<Vector3>()
+    private var sampled = -1f // run time of the last trail point: the trail must not depend on the tick rate
     private val funnel = Entity()
     private val bowl = Entity()
 
@@ -356,6 +357,7 @@ class RoomScene(private val chimes: Chimes) {
         hum = -1f
         queued.clear()
         history.clear()
+        sampled = -1f
         for (i in lit.indices) douse(i)
     }
 
@@ -403,8 +405,11 @@ class RoomScene(private val chimes: Chimes) {
                 val point = flight.at(if (missedAt >= 0) local else local.coerceAtMost(flight.duration))
                 val pos = vector(point)
                 move(pos)
-                history.addFirst(pos)
-                while (history.size > TRAIL + 1) history.removeLast()
+                if (runTime - sampled >= 0.014f || runTime < sampled) {
+                    sampled = runTime
+                    history.addFirst(pos)
+                    while (history.size > TRAIL + 1) history.removeLast()
+                }
                 trail.forEachIndexed { i, dot ->
                     val p = history.getOrNull(i + 1)
                     if (p == null) dot.at(HIDDEN) else face(dot.at(p), p)

@@ -1,13 +1,13 @@
 # Chimefall: a song that flies all the way around you
 
-Chimefall is a spatial app for PICO OS 6. Choose a tune, or write your own, and the app **builds the marble machine that plays it all around you**: one metal chime bar per note, hung in a circle round the listener, each placed and tilted so that a single glass marble, falling and bouncing from bar to bar, strikes every one exactly on the beat. Every note sounds from where it was struck, so the melody travels round your head and you turn to follow it.
+Chimefall is a spatial app for PICO OS 6. Choose a tune, or write your own, and the app **builds the marble machine that plays it all around you**: one metal chime bar per note, hung in a circle round the listener, each placed and tilted so that a single glass marble, falling and bouncing from bar to bar, strikes each one on the beat. Every note sounds from where it was struck, so the melody travels round your head and you turn to follow it.
 
 ## What you can do
 
 - **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble (tap it, or press the button). A floating note in the room says what to do next, and after a full run the circle rings round once more. **Knock bars loose** slides three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
 - **Board.** The same tune as a machine on a walnut board in front of you, to see the whole contraption at once; **Pour marbles** adds loose ones.
 - **Puzzle, played by ear.** Six levels in the same circle. Every bar looks the same, and one, two or three pairs have traded places. Press **Hear the song** for the way it should sound (it plays from the front), drop the marble to hear where it goes wrong, and from which direction. Tap a bar to hear it, tap it again to lift it, then tap the bar that has its note. **Hint** makes one trade for you. Fewer test drops earn more stars.
-- **Compose.** Tap notes on a small keyboard, hold notes longer, press **Build my machine**. Your tune's machine appears around you and is saved.
+- **Compose.** Tap notes on a small keyboard, hold notes longer, press **Build my machine**. Your tune's machine appears around you and is saved. A short tune hangs as an arc; it takes about a dozen notes to close the circle.
 - **Free build.** Add bars of any note, drag, turn and remove them, then pour loose marbles into your own contraption. They run on the PICO Spatial SDK physics engine, so every pour makes new music. Your layout is saved.
 
 ## How the composers work
@@ -17,13 +17,13 @@ Both are plain Kotlin and unit tested. The marble flies true ballistic arcs, and
 - `model/RoomComposer.kt` hangs the bars in three dimensions: a bit further round the listener for each note, nearer or farther, higher or lower, spiralling down. The tilt is whatever turns the incoming velocity into the outgoing one; a search with backtracking keeps the bounces believable. A test builds 400 random player tunes.
 - `model/Composer.kt` fits the same idea onto the flat board, where neither a new bar nor a new arc may touch anything already there. Bundled board machines are stored in `assets/machines.txt`; a test fails if that file no longer matches the composer's output.
 
-The tuned marble follows the composed arcs exactly, so the music keeps time. Loose marbles are ordinary dynamic rigid bodies, and their notes come from `CollisionEvents`.
+The tuned marble follows the composed arcs, driven by the app's own clock rather than once per rendered frame, so the music keeps time. Loose marbles are ordinary dynamic rigid bodies, and their notes come from `CollisionEvents`.
 
 ## Spatial design
 
 - **Stage container** (Mixed style): the machine uses the space on every side of you, at standing height, with a small panel low in front.
 - **Spatial audio**: each of the 15 chime notes is played with `ObjectAudioComponent` from the bar that was struck. The notes are synthesized by `tools/make_notes.py`; no third-party audio.
-- **Hands on the machine**: bars carry `CollisionComponent`, `InteractableComponent` and `HoverEffectComponent`; tap one to sound it, pinch and drag to move it, or (in the puzzle) tap twice to lift it and tap another to trade. Around you, a slipped bar slides back up its stand and clicks home. Panel keys are named accessible controls.
+- **Hands on the machine**: bars carry `CollisionComponent`, `InteractableComponent` and `HoverEffectComponent`; tap one to sound it. In free build, drag a bar to move it. Around you, drag a slipped bar back up its stand until it clicks home. In the puzzle, tap a bar twice to lift it and tap another to trade. Panel keys are named accessible controls.
 - **Physics** (board modes): a `PhysicsWorldComponent` with static colliders on the bars and invisible panes that keep marbles in the plane of the machine.
 - **Models**: the walnut cabinet, brass funnel and bowl are original models authored in Blender by `blender/make_machine.py` (every shape and texture generated by script, nothing downloaded) and loaded as GLB.
 - Fully offline: no network, no account, no runtime AI.
@@ -52,6 +52,8 @@ pico-cli app launch com.khozhijon.chimefall
 ## How it was built
 
 Lead developer: Khozhijon. I led the project from idea to submission and directed an AI pair-programmer (Claude Code) that helped write the code, which I reviewed and tested. The toolchain was driven through the PICO CLI (`project create`, `emulator`, `app install/launch`, `interact`, `capture`) with the PICO Spatial SDK skills loaded into Claude Code.
+
+`tools/verify-run.sh` (added on 8 December 2026) drives a running app through the PICO CLI, reads back from its log which notes it played and when, compares them with the tune in the source and prints how far the gaps are from the beat. In six emulator runs the average gap was off by about 5 ms (about 9 ms before the app got its own clock); the first run right after installing can stutter. It checks notes and timing only, not how the room looks or sounds.
 
 ## About the demo video
 

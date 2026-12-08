@@ -58,6 +58,7 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
     private val marble = Entity()
     private val trail = mutableListOf<Entity>()
     private val history = ArrayDeque<Vector3>()
+    private var sampled = -1f
     private val funnel = Entity()
     private val loose = mutableListOf<Pair<Entity, Float>>()
     private val lastRing = HashMap<Int, Float>()
@@ -385,6 +386,8 @@ class MachineScene(private val chimes: Chimes, private val timeScale: Float) {
     }
 
     private fun follow(pos: Vector3) {
+        if (time - sampled < 0.014f) return
+        sampled = time
         history.addFirst(pos)
         while (history.size > TRAIL * 2) history.removeLast()
         trail.forEachIndexed { i, dot -> dot.at(history.getOrNull((i + 1) * 2 - 1) ?: HIDDEN) }
