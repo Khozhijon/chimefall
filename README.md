@@ -4,9 +4,9 @@ Chimefall is a spatial app for PICO OS 6. Choose a tune, or write your own, and 
 
 ## What you can do
 
-- **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble (tap it, or press the button). A floating note in the room says what to do next, and after a full run the circle rings round once more. **Knock bars loose** slides three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
+- **Around you** (where the app opens). Pick one of six tunes (traditional or long out of copyright, plus one written for the app) or your own, and drop the marble (tap it, or press the button). A floating note in the room says what to do next, and after a full run the circle rings round once more. **Knock bars loose** slides up to three of them down their stands: pull each back up to its golden outline, then drop the marble to test the repair. A bar left loose is missed and the tune breaks there.
 - **Board.** The same tune as a machine on a walnut board in front of you, to see the whole contraption at once; **Pour marbles** adds loose ones.
-- **Puzzle, played by ear.** Six levels in the same circle. Every bar looks the same, and one, two or three pairs have traded places. Press **Hear the song** for the way it should sound (it plays from the front), drop the marble to hear where it goes wrong, and from which direction. Tap a bar to hear it, tap it again to lift it, then tap the bar that has its note. **Hint** makes one trade for you. Fewer test drops earn more stars.
+- **Puzzle, played by ear.** Six levels in the same circle. Every bar looks the same, and one, two or three pairs have traded places. Press **Hear the song** for the way it should sound (it plays from the front), drop the marble to hear where it goes wrong, and from which direction. Tap a bar to hear it, tap it again to lift it, then tap the bar that has its note. **Hint** makes one trade for you. Fewer test drops earn more stars, and each hint costs one.
 - **Compose.** Tap notes on a small keyboard, hold notes longer, press **Build my machine**. Your tune's machine appears around you and is saved. A short tune hangs as an arc; it takes about a dozen notes to close the circle.
 - **Free build.** Add bars of any note, drag, turn and remove them, then pour loose marbles into your own contraption. They run on the PICO Spatial SDK physics engine, so every pour makes new music. Your layout is saved.
 
@@ -34,9 +34,9 @@ The tuned marble follows the composed arcs, driven by the app's own clock rather
 JDK 17+, Android SDK Platform 35, and the PICO Emulator 6.2 or a PICO OS 6 device.
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleRelease
 pico-cli emulator start
-pico-cli app install app/build/outputs/apk/debug/app-debug.apk --replace
+pico-cli app install app/build/outputs/apk/release/app-release.apk --replace
 pico-cli app launch com.khozhijon.chimefall
 ```
 
@@ -53,7 +53,7 @@ pico-cli app launch com.khozhijon.chimefall
 
 Lead developer: Khozhijon. I led the project from idea to submission and directed an AI pair-programmer (Claude Code) that helped write the code, which I reviewed and tested. The toolchain was driven through the PICO CLI (`project create`, `emulator`, `app install/launch`, `interact`, `capture`) with the PICO Spatial SDK skills loaded into Claude Code.
 
-`tools/verify-run.sh` (added on 8 December 2026) drives a running app through the PICO CLI, reads back from its log which notes it played and when, compares them with the tune in the source and prints how far the gaps are from the beat. Over six tune runs on the emulator the average gap was off by about 5 ms (about 9 ms before the app got its own clock); a cold first run can stutter. Figures: `tools/timing-2026-12-08.txt`. It checks notes and timing only, not how the room looks or sounds.
+`tools/verify-run.sh` (added on 8 December 2026) drives a running app through the PICO CLI, reads back from its log which notes it played and when, compares them with the tune in the source and prints how far the gaps are from the beat. Over six tune runs on the emulator the average gap was off by about 5 ms (the build before it got its own clock measured about 9 ms, under a somewhat busier laptop, so the two are not a clean comparison); a cold first run can stutter. Figures: `tools/timing-2026-12-08.txt`. It checks notes and timing only, not how the room looks or sounds.
 
 ## About the demo video
 

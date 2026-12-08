@@ -60,6 +60,7 @@ class MachineState(context: Context, machines: List<Machine>) {
 
     /** PUZZLE: test drops used on this level, and whether it has been solved just now. */
     var drops by mutableIntStateOf(0)
+    private var hints = 0
         private set
 
     var solved by mutableStateOf(false)
@@ -342,7 +343,7 @@ class MachineState(context: Context, machines: List<Machine>) {
         if (mode == Mode.PUZZLE) {
             solved = true
             roomVersion++
-            val stars = Levels.stars(drops)
+            val stars = Levels.stars(drops, hints)
             if (stars > stars(level)) prefs.edit().putInt("ear_$level", stars).apply()
             progressVersion++
             message = "Solved! " + "★".repeat(stars) + "☆".repeat(3 - stars)
@@ -364,6 +365,7 @@ class MachineState(context: Context, machines: List<Machine>) {
         if (mode != Mode.PUZZLE || i !in Levels.all.indices) return
         level = i
         drops = 0
+        hints = 0
         solved = false
         val l = Levels.all[i]
         board(emptyList(), emptyList())
@@ -423,13 +425,13 @@ class MachineState(context: Context, machines: List<Machine>) {
         message = "This is how it should sound."
     }
 
-    /** PUZZLE: trade one wrong bar home. It costs like a test drop. */
+    /** PUZZLE: trade one wrong bar home. It costs a star. */
     fun hint() {
         if (mode != Mode.PUZZLE || playing || solved) return
         val (a, b) = Levels.fix(voices.toList(), machine.tune.notes.map { it.degree }) ?: return
         trade(a, b)
-        drops++
-        message = if (wrong == 0) "All notes home. Drop the marble to hear it whole." else "One trade made. Listen for the rest."
+        hints++
+        message = if (wrong == 0) "All notes home, for one star less. Drop the marble to hear it whole." else "One trade made, for a star. Listen for the rest."
     }
 
     // ---- moving bars (all modes with bars) ----

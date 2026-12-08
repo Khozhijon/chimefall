@@ -79,6 +79,8 @@ class ModesTest {
         assertEquals(3, Levels.stars(2))
         assertEquals(2, Levels.stars(4))
         assertEquals(1, Levels.stars(5))
+        assertEquals(2, Levels.stars(1, hints = 1))
+        assertEquals(1, Levels.stars(1, hints = 3))
     }
 
     @Test

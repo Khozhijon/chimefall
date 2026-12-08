@@ -1,5 +1,6 @@
 Note timing before and after the app got its own clock (8 December 2026, PICO Emulator on a fanless laptop).
 Output of tools/verify-run.sh, old and new build installed in turn; the numbers after ROUND are laptop load averages.
+The old build ran first in each round, under the higher load, so the difference below is not a clean comparison.
 "old" ticked the machines once per rendered frame (commit 2b270a2); "new" ticks them on its own clock (eca78fc).
 Times are taken where the app starts each sound, not at the speaker.
 
@@ -26,3 +27,17 @@ Not in the rounds above: single runs made while the emulator was still cold meas
 old: mean 52 ms, worst 210 ms (Ode to Joy, just after boot)
 new: mean 73 ms, worst 585 ms (Twinkle, just after a build and install)
 So a cold first run can still stutter with either build.
+
+Two later runs of the build with three voices per note (quieter laptop; the video quotes the second):
+PASS twinkle: 14/14 notes in order; timing error between notes mean 3 ms, worst 15 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 2 ms, worst 6 ms
+PASS twinkle: 14/14 notes in order; timing error between notes mean 3 ms, worst 9 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 4 ms, worst 13 ms
+
+The release build that is published as the APK (two runs, the first right after installing):
+PASS twinkle: 14/14 notes in order; timing error between notes mean 3 ms, worst 8 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 3 ms, worst 7 ms
+VERIFY PASSED
+PASS twinkle: 14/14 notes in order; timing error between notes mean 3 ms, worst 6 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 3 ms, worst 6 ms
+VERIFY PASSED

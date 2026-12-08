@@ -46,8 +46,8 @@ object Levels {
         return i to j
     }
 
-    /** Three stars for one drop to listen and one to check; fewer for guessing. */
-    fun stars(drops: Int): Int = if (drops <= 2) 3 else if (drops <= 4) 2 else 1
+    /** Three stars for one drop to listen and one to check; fewer for guessing, and one less per hint. */
+    fun stars(drops: Int, hints: Int = 0): Int = ((if (drops <= 2) 3 else if (drops <= 4) 2 else 1) - hints).coerceAtLeast(1)
 
     /**
      * Knock [count] bars of [bars] out of place. Each moves clearly away from its spot, stays on the
