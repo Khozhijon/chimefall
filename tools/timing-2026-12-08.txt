@@ -1,0 +1,28 @@
+Note timing before and after the app got its own clock (8 December 2026, PICO Emulator on a fanless laptop).
+Output of tools/verify-run.sh, old and new build installed in turn; the numbers after ROUND are laptop load averages.
+"old" ticked the machines once per rendered frame (commit 2b270a2); "new" ticks them on its own clock (eca78fc).
+Times are taken where the app starts each sound, not at the speaker.
+
+ROUND 1 old 19.61 19.86 13.72
+PASS twinkle: 14/14 notes in order; timing error between notes mean 15 ms, worst 35 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 12 ms, worst 27 ms
+ROUND 1 new 14.73 18.02 13.89
+PASS twinkle: 14/14 notes in order; timing error between notes mean 6 ms, worst 26 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 4 ms, worst 12 ms
+ROUND 2 old 15.54 16.89 13.96
+PASS twinkle: 14/14 notes in order; timing error between notes mean 6 ms, worst 10 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 7 ms, worst 11 ms
+ROUND 2 new 9.76 14.56 13.45
+PASS twinkle: 14/14 notes in order; timing error between notes mean 6 ms, worst 16 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 8 ms, worst 17 ms
+ROUND 3 old 10.37 12.83 12.88
+PASS twinkle: 14/14 notes in order; timing error between notes mean 8 ms, worst 12 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 8 ms, worst 18 ms
+ROUND 3 new 7.74 11.04 12.17
+PASS twinkle: 14/14 notes in order; timing error between notes mean 3 ms, worst 7 ms
+PASS joy: 14/14 notes in order; timing error between notes mean 4 ms, worst 8 ms
+
+Not in the rounds above: single runs made while the emulator was still cold measured
+old: mean 52 ms, worst 210 ms (Ode to Joy, just after boot)
+new: mean 73 ms, worst 585 ms (Twinkle, just after a build and install)
+So a cold first run can still stutter with either build.
