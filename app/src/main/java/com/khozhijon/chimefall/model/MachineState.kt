@@ -196,7 +196,7 @@ class MachineState(context: Context, machines: List<Machine>) {
         resetRoom()
         for (i in listOf(1, sag.size / 2, sag.size - 3).distinct()) if (i in sag.indices) sag[i] = ROOM_SLIP
         roomVersion++
-        message = "$roomLoose bars slid down. Pull each one up to its golden outline."
+        message = (if (roomLoose == 1) "1 bar slid" else "$roomLoose bars slid") + " down. Pull each one up to its golden outline."
     }
 
     fun putBack() {
@@ -261,7 +261,7 @@ class MachineState(context: Context, machines: List<Machine>) {
             Mode.PUZZLE -> startLevel(firstUnsolved())
             Mode.COMPOSE -> {
                 showDraft()
-                message = "Tap the keys to write a tune, then build its machine."
+                message = "Tap at least 4 keys to write a tune, then press Build my machine."
             }
             Mode.AROUND -> {
                 board(emptyList(), emptyList())
@@ -336,7 +336,7 @@ class MachineState(context: Context, machines: List<Machine>) {
             return
         }
         if (mode == Mode.PUZZLE && wrong > 0) {
-            message = "Not yet: $wrong bars still sound wrong. Which way did they come from?"
+            message = "Not yet: " + (if (wrong == 1) "1 bar still sounds" else "$wrong bars still sound") + " wrong. Turn toward the wrong sound, then tap that bar twice."
             return
         }
         completed = inRoom
@@ -373,7 +373,7 @@ class MachineState(context: Context, machines: List<Machine>) {
         Levels.swaps(voices.toList(), l.swaps, l.seed, near = i == 0).forEach { (a, b) -> swap(a, b) }
         message =
             (if (l.swaps == 1) "Two bars have traded notes." else "${l.swaps} pairs of bars have traded notes.") +
-                " Drop the marble and turn to the wrong sound. Tap that bar twice, then tap its partner."
+                " Press Hear the song, then Drop the marble and turn to the wrong sound. Tap that bar twice, then tap the bar that has its note."
     }
 
     private fun swap(a: Int, b: Int) {

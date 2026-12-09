@@ -21,7 +21,7 @@ The tuned marble follows the composed arcs, driven by the app's own clock rather
 
 ## Spatial design
 
-- **Stage container** (Mixed style): the machine uses the space on every side of you, at standing height, with a small panel low in front.
+- **Stage container** (Mixed style, the real room stays visible through passthrough; hand tracking, eye input and room scanning are not used): the machine uses the space on every side of you, at standing height, with a small panel low in front.
 - **Spatial audio**: each of the 15 chime notes is played with `ObjectAudioComponent` from the bar that was struck; each note has three voices, so a repeated pitch rings from its own bar without cutting off the other. The notes are synthesized by `tools/make_notes.py`; no third-party audio.
 - **Hands on the machine**: bars carry `CollisionComponent`, `InteractableComponent` and `HoverEffectComponent`; tap one to sound it. In free build, drag a bar to move it. Around you, drag a slipped bar back up its stand until it clicks home. In the puzzle, tap a bar twice to lift it and tap another to trade. Panel keys are named accessible controls.
 - **Physics** (board modes): a `PhysicsWorldComponent` with static colliders on the bars and invisible panes that keep marbles in the plane of the machine.
