@@ -42,7 +42,7 @@ pico-cli app launch com.khozhijon.chimefall
 
 ## Testing instructions (for judges)
 
-1. Install the APK from the latest GitHub release and open **Chimefall**. It opens in **Around you**.
+1. Install the APK ([`release/chimefall-v1.0.0.apk`](release/chimefall-v1.0.0.apk), also linked from the latest GitHub release) and open **Chimefall**. It opens in **Around you**.
 2. Press **Drop the marble** and turn to follow it all the way round. Try other tunes.
 3. Press **Knock bars loose** (in **Around you**). The bar straight ahead slides down: drag it up to its golden outline (emulator: hold the left mouse button on the bar and move up). Drop the marble again: it passes the repaired bar and breaks at the next loose one. **Put them back** repairs the rest.
 4. **Compose**: tap at least four notes, press **Build my machine**, then drop.
